@@ -13,11 +13,9 @@ const h = (tag: string, attrs: Record<string, string> = {}, ...children: Child[]
   return element;
 };
 
-/** Mounts the tree in the document and returns the element with id "t". */
-const el = (root: HTMLElement): HTMLElement => {
-  document.body.replaceChildren(root);
-  return document.getElementById('t') as HTMLElement;
-};
+/** Returns the element with id "t" from a detached tree (getActionName only reads it). */
+const el = (root: HTMLElement): HTMLElement =>
+  root.id === 't' ? root : (root.querySelector('#t') as HTMLElement);
 
 describe('getActionName', () => {
   it('prefers data-logzio-name, also on an ancestor', () => {
