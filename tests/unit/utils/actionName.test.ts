@@ -4,7 +4,8 @@
 import { getActionName } from '@src/utils/actionName';
 
 const el = (html: string, selector = '#t'): HTMLElement => {
-  document.body.innerHTML = html;
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  document.body.replaceChildren(...Array.from(parsed.body.childNodes));
   return document.querySelector(selector) as HTMLElement;
 };
 
