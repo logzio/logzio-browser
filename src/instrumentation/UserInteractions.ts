@@ -7,6 +7,7 @@ import {
   ShouldPreventSpanCreation,
 } from '@opentelemetry/instrumentation-user-interaction';
 import { getElementXPath } from '@opentelemetry/sdk-trace-web';
+import { getActionName } from '../utils/actionName';
 import { TimeBoundQueue } from '../utils';
 import { EventMonitor, EventsCounter } from '../utils/EventCounter';
 import { isPassiveInteractiveControl, findActionableAncestor } from '../utils/domInteractivity';
@@ -17,12 +18,18 @@ import {
   CLICK_ACTIVITY_EVENTS,
   DEAD_CLICK_FINALIZATION_DELAY_MS,
   DEAD_CLICK_IDLE_WINDOW_MS,
+  ACTION_MAX_PENDING_REQUESTS_MS,
 } from '../shared';
 import { RUMConfig } from '../config';
 import {
   ATTR_FRUSTRATION_RAGE_CLICKS_COUNT,
   ATTR_FRUSTRATION_TYPE,
   ATTR_TARGET_ARIA_LABEL,
+  ATTR_TARGET_TEXT,
+  ATTR_TARGET_NAME_SOURCE,
+  ATTR_TARGET_ROUTE,
+  ATTR_ACTION_PENDING_REQUESTS_TIMED_OUT,
+  ATTR_ACTION_ID,
   FrustrationType,
   SpanName,
 } from './semconv';
@@ -59,6 +66,7 @@ interface HistoryClick {
 
 interface ClickEvent {
   span: Span;
+  /** Internal kind marker: `click`, or `Navigation: <route>` when the click changed the route. */
   spanName: string;
   startTime: number;
   targetElement: string;
@@ -68,6 +76,9 @@ interface ClickEvent {
   finalizationTimeout?: NodeJS.Timeout;
   idleTimeout?: NodeJS.Timeout;
   lastActivityTime: number;
+  pendingRequests: number;
+  requestCount: number;
+  finalized: boolean;
 }
 
 function defaultShouldPreventSpanCreation() {
@@ -82,6 +93,8 @@ interface LogzioUserInteractionInstrumentationConfig extends UserInteractionInst
 export class LogzioUserInteractionInstrumentation extends InstrumentationBase<LogzioUserInteractionInstrumentationConfig> {
   private static readonly NAME = 'user-interactions';
   private static readonly VERSION = '1.0.0';
+  /* The enabled instrumentation, so span processors and the session manager can reach open clicks. */
+  private static active: LogzioUserInteractionInstrumentation | null = null;
 
   private _eventNames: Set<EventName> = new Set(DEFAULT_INSTRUMENTED_EVENTS);
   private _shouldPreventSpanCreation: ShouldPreventSpanCreation;
@@ -95,6 +108,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
   private trackNavigation?: boolean;
   private navEvent: NavigationEventData | null = null;
   private pendingClick: ClickEvent | null = null;
+  private openClicks: Map<string, ClickEvent> = new Map();
 
   constructor(config: LogzioUserInteractionInstrumentationConfig) {
     super(
@@ -122,6 +136,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
   }
 
   public enable(): void {
+    LogzioUserInteractionInstrumentation.active = this;
     this.setupEventListeners();
 
     const navigationTracker = NavigationTracker.getInstance();
@@ -132,6 +147,9 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
   }
 
   public disable(): void {
+    if (LogzioUserInteractionInstrumentation.active === this) {
+      LogzioUserInteractionInstrumentation.active = null;
+    }
     this.removeEventsListeners();
     this.unsubscribeFromNavigation();
     MutationObserverTracker.shutdown();
@@ -183,9 +201,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
    */
   private createSpan(
     element: EventTarget | null | undefined,
-    spanName: string,
     eventName: EventName,
-    parentSpan?: Span,
   ): Span | undefined {
     if (!(element instanceof HTMLElement)) {
       return undefined;
@@ -212,10 +228,14 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
       this.navEvent = null;
     }
 
-    const xpath = getElementXPath(actionableElement, true);
-    const ariaLabel = actionableElement.ariaLabel;
-
     try {
+      const xpath = getElementXPath(actionableElement, true);
+      const actionName = getActionName(actionableElement);
+      // Masked elements send no text at all, aria-label included.
+      const ariaLabel = actionName?.source === 'mask' ? null : actionableElement.ariaLabel;
+      // Route-change clicks are named by what the user clicked too; the route goes in target_route.
+      const displayName = actionName ? `click on "${actionName.name}"` : SpanName.CLICK;
+
       const attributes: Record<string, any> = {
         [otelAttributeNames.EVENT_TYPE]: eventName,
         [otelAttributeNames.TARGET_ELEMENT]: actionableElement.tagName,
@@ -225,17 +245,18 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
       if (ariaLabel) {
         attributes[ATTR_TARGET_ARIA_LABEL] = ariaLabel;
       }
+      if (actionName) {
+        attributes[ATTR_TARGET_TEXT] = actionName.name;
+        attributes[ATTR_TARGET_NAME_SOURCE] = actionName.source;
+      }
 
+      // A click starts its own trace; its requests get their own traces, linked by action_id.
       const span = this.tracer.startSpan(
-        spanName,
-        {
-          attributes,
-        },
-        // prettier-ignore
-        parentSpan
-          ? trace.setSpan(context.active(), parentSpan)
-          : undefined,
+        displayName,
+        { attributes },
+        trace.deleteSpan(context.active()),
       );
+      span.setAttribute(ATTR_ACTION_ID, span.spanContext().spanId);
 
       // Ensure _shouldPreventSpanCreation is initialized (defensive programming for constructor timing)
       if (!this._shouldPreventSpanCreation) {
@@ -278,16 +299,20 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
       this.navEvent = null;
     }
 
-    const span = this.createSpan(target, spanName, SpanName.CLICK);
+    const span = this.createSpan(target, SpanName.CLICK);
     if (!span) {
       return;
+    }
+
+    if (spanName !== SpanName.CLICK) {
+      span.setAttribute(ATTR_TARGET_ROUTE, spanName.slice(SpanName.NAVIGATION.length + 2));
     }
 
     const click = this.createNewClickEvent(span, spanName, target as HTMLElement, now);
     this.addClickToHistory(click);
     this.isRageClick(click);
 
-    // If this is a regular click (not already named as navigation), track it as pending
+    // If this click did not already follow a route change, it may cause one: track it as pending
     if (spanName === SpanName.CLICK && this.trackNavigation) {
       this.pendingClick = click;
     }
@@ -299,7 +324,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
   /**
    * Creates a new click event structure.
    * @param span the span representing the click event.
-   * @param spanName the name of the span.
+   * @param spanName internal kind marker (`click` or `Navigation: <route>`), not the span name.
    * @param target the target element of the click event.
    * @param startTime the start time of the click event.
    * @returns new click event.
@@ -319,7 +344,13 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
       frustrationTypes: [],
       counter: new EventMonitor(CLICK_ACTIVITY_EVENTS),
       lastActivityTime: startTime,
+      pendingRequests: 0,
+      requestCount: 0,
+      finalized: false,
     };
+
+    // While the click is open, requests that start are stamped with its action_id.
+    this.openClicks.set(span.spanContext().spanId, click);
 
     // Set up activity callback for idle window logic
     click.counter.setActivityCallback(() => {
@@ -354,13 +385,10 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
 
     // Check if we have a recent pending click that likely triggered this navigation
     if (this.pendingClick && now - this.pendingClick.startTime <= NAVIGATION_CLICK_THRESHOLD_MS) {
-      // Rename the pending click span to indicate it caused navigation
+      // Mark the pending click as the one that changed the route (its name stays readable)
       const formattedUrl = this.formatUrlForNavigation(event.newUrl);
-      const navigationSpanName = `${SpanName.NAVIGATION}: ${formattedUrl}`;
-
-      // Update the span name and attributes
-      this.pendingClick.span.updateName(navigationSpanName);
-      this.pendingClick.spanName = navigationSpanName;
+      this.pendingClick.span.setAttribute(ATTR_TARGET_ROUTE, formattedUrl);
+      this.pendingClick.spanName = `${SpanName.NAVIGATION}: ${formattedUrl}`;
 
       // Update the URL attribute to use the old URL (where the click happened)
       this.pendingClick.span.setAttribute('http.url', event.oldUrl);
@@ -408,8 +436,15 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
    * @param click the click event to schedule finalization for.
    */
   private scheduleClickFinalization(click: ClickEvent): void {
-    // Set maximum finalization delay
+    // Set maximum finalization delay. If API calls are still running, wait for them, up to a cap.
     click.finalizationTimeout = setTimeout(() => {
+      if (click.pendingRequests > 0) {
+        click.finalizationTimeout = setTimeout(() => {
+          click.span.setAttribute(ATTR_ACTION_PENDING_REQUESTS_TIMED_OUT, true);
+          this.finalizeClick(click);
+        }, ACTION_MAX_PENDING_REQUESTS_MS - DEAD_CLICK_FINALIZATION_DELAY_MS);
+        return;
+      }
       this.finalizeClick(click);
     }, DEAD_CLICK_FINALIZATION_DELAY_MS);
 
@@ -427,9 +462,9 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
       clearTimeout(click.idleTimeout);
     }
 
-    // Schedule finalization after idle period
+    // Schedule finalization after idle period; an API call still running keeps the click open.
     click.idleTimeout = setTimeout(() => {
-      this.finalizeClick(click);
+      if (click.pendingRequests === 0) this.finalizeClick(click);
     }, DEAD_CLICK_IDLE_WINDOW_MS);
   }
 
@@ -438,6 +473,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
    * @param click the click event that had activity.
    */
   private onClickActivity(click: ClickEvent): void {
+    if (click.finalized) return;
     click.lastActivityTime = Date.now();
     // Extend the idle window since we detected activity
     this.scheduleIdleFinalization(click);
@@ -461,7 +497,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
     // - No form submissions
     // - No input changes
     // - No focus/blur events (for interactive elements)
-    const hasActivity = (counters.activities || 0) > 0;
+    const hasActivity = (counters.activities || 0) > 0 || click.requestCount > 0;
 
     if (!hasActivity) {
       rumLogger.debug('Click recognized as dead - no activities detected');
@@ -475,7 +511,11 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
    * 2. ending the span
    * @param click the click event to finalize.
    */
-  private finalizeClick(click: ClickEvent): void {
+  private finalizeClick(click: ClickEvent, pageHidden = false): void {
+    if (click.finalized) return;
+    click.finalized = true;
+    this.openClicks.delete(click.span.spanContext().spanId);
+
     // Clear both timeouts if they exist
     if (click.finalizationTimeout) {
       clearTimeout(click.finalizationTimeout);
@@ -493,7 +533,8 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
 
     const counters = click.counter.stop();
     this.isErrorClick(click, counters);
-    if (click.spanName === SpanName.CLICK) {
+    // A click cut short by the page hiding/unloading (e.g. a link to another page) is not dead.
+    if (click.spanName === SpanName.CLICK && !pageHidden) {
       this.isDeadClick(click, counters);
     }
 
@@ -502,6 +543,60 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
     }
 
     click.span.end();
+  }
+
+  /**
+   * The action a request or log starting now belongs to: the latest click still open, if any.
+   */
+  public static currentAction(): { id: string; name: string } | undefined {
+    const clicks = LogzioUserInteractionInstrumentation.active?.openClicks;
+    const click = clicks && clicks.size > 0 ? Array.from(clicks.values()).pop() : undefined;
+    return click
+      ? { id: click.span.spanContext().spanId, name: (click.span as any).name ?? 'click' }
+      : undefined;
+  }
+
+  /**
+   * A request of this action started: it counts as activity (not a dead click), and the click
+   * stays open until the request ends (up to the cap).
+   */
+  public static onRequestStart(actionId: string): void {
+    const click = LogzioUserInteractionInstrumentation.findOpenClick(actionId);
+    if (!click) return;
+    click.pendingRequests++;
+    click.requestCount++;
+    LogzioUserInteractionInstrumentation.active!.onClickActivity(click);
+  }
+
+  /**
+   * A request of this action ended: the click finalizes once its last request is done and its
+   * idle window has passed.
+   */
+  public static onRequestEnd(actionId: string): void {
+    const click = LogzioUserInteractionInstrumentation.findOpenClick(actionId);
+    if (!click) return;
+    click.pendingRequests = Math.max(0, click.pendingRequests - 1);
+    LogzioUserInteractionInstrumentation.active!.onClickActivity(click);
+  }
+
+  private static findOpenClick(actionId: string): ClickEvent | undefined {
+    return LogzioUserInteractionInstrumentation.active?.openClicks.get(actionId);
+  }
+
+  /**
+   * Ends every open click now. Called when the page is hidden or unloaded, so the spans
+   * are exported with the final flush instead of being lost.
+   */
+  public static finalizeOpenClicks(): void {
+    const instance = LogzioUserInteractionInstrumentation.active;
+    if (!instance) return;
+    Array.from(instance.openClicks.values()).forEach((click) => {
+      try {
+        instance.finalizeClick(click, true);
+      } catch (error) {
+        rumLogger.debug('Failed to finalize open click:', error);
+      }
+    });
   }
 
   /**

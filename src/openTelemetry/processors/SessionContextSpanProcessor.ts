@@ -33,7 +33,10 @@ export class SessionContextSpanProcessor implements SpanProcessor {
       }
 
       const spanStartTime = span.startTime[0] * 1000 + Math.floor(span.startTime[1] / 1000000);
-      const viewInfo = this.sessionManager?.getActiveViewAt(spanStartTime);
+      // Spans that started before the current view (page-load spans start at navigation start,
+      // before the first view) get the current view.
+      const viewInfo =
+        this.sessionManager?.getActiveViewAt(spanStartTime) ?? this.sessionManager?.getActiveView();
 
       if (viewInfo?.id && span.attributes[ATTR_VIEW_ID] === undefined) {
         // Special case: if this is a navigation span and a new view started shortly after,
@@ -56,7 +59,11 @@ export class SessionContextSpanProcessor implements SpanProcessor {
         }
       }
 
-      const customAttributes = rumContextManager.getCustomAttributes(parentContext);
+      // document-load starts its spans in a fresh context (ROOT + extracted traceparent) that
+      // lacks our keys; fall back to the stored custom attributes so every span gets them.
+      const customAttributes =
+        rumContextManager.getCustomAttributes(parentContext) ??
+        rumContextManager.getCurrentCustomAttributes();
       if (customAttributes && Object.keys(customAttributes).length > 0) {
         Object.entries(customAttributes).forEach(([key, value]) => {
           if (span.attributes[key] === undefined) {

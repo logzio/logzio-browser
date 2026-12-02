@@ -96,7 +96,7 @@ describe('RUMConfig', () => {
       endpoint: { url: 'https://example.com' },
       enable: { errorTracking: false, viewEvents: false, consoleLogs: false },
     });
-    expect(config.tokens.logs).toBe('');
+    expect(config.tokens.logs).toBe('trace-token');
     expect(config.enable!.errorTracking).toBe(false);
     expect(config.enable!.webVitals).toBe(true);
   });
@@ -113,7 +113,7 @@ describe('RUMConfig', () => {
         frustrationDetection: true,
       },
     });
-    expect(config.tokens.logs).toBe('');
+    expect(config.tokens.logs).toBe('trace-token');
     expect(config.enable!.frustrationDetection).toBe(true);
   });
 
@@ -133,24 +133,27 @@ describe('RUMConfig', () => {
     ).toThrow('Endpoint URL is required in RUM configuration.');
   });
 
-  it('should warn and disable logs token is missing and log-dependent features are enabled', () => {
-    const { rumLogger } = require('@src/shared');
-
+  it('should send logs with the traces token when no logs token is set, keeping log features on', () => {
     const config = new RUMConfig({
       region: 'eu',
       tokens: { traces: 'trace-token' },
       endpoint: { url: 'https://example.com' },
     });
 
-    expect(rumLogger.warn).toHaveBeenCalledWith(
-      'Logs token is required in RUM configuration when error tracking, view events, or console logs are enabled. These features will not be sent.',
-    );
-    expect(config.enable!.errorTracking).toBe(false);
-    expect(config.enable!.viewEvents).toBe(false);
-    expect(config.enable!.consoleLogs).toBe(false);
+    expect(config.tokens.logs).toBe('trace-token');
+    expect(config.enable!.errorTracking).toBe(true);
     expect(config.enable!.webVitals).toBe(true);
-    // Frustration detection should still be enabled since it only uses traces
     expect(config.enable!.frustrationDetection).toBe(true);
+  });
+
+  it('should keep a separate logs token when one is set', () => {
+    const config = new RUMConfig({
+      region: 'eu',
+      tokens: { traces: 'trace-token', logs: 'logs-token' },
+      endpoint: { url: 'https://example.com' },
+    });
+
+    expect(config.tokens.logs).toBe('logs-token');
   });
 
   it('should assign default values for out-of-range fields', () => {

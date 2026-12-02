@@ -1,5 +1,5 @@
 import { getIfBetween, getIfMoreThan } from '../utils';
-import { LogLevel, rumLogger } from '../shared';
+import { LogLevel } from '../shared';
 import {
   DEFAULT_SERVICE_NAME,
   DEFAULT_SERVICE_VERSION,
@@ -30,6 +30,7 @@ export class RUMConfig {
   public readonly customAttributes: Record<string, any>;
   public readonly propagateTraceHeaderCorsUrls: (string | RegExp)[];
   public readonly samplingRate: number;
+  public readonly maskUrlQuery: boolean | string[];
   public readonly frustrationThresholds: Required<RUMConfigOptions['frustrationThresholds']>;
   public readonly logLevel: LogLevel;
 
@@ -43,7 +44,9 @@ export class RUMConfig {
 
     this.region = config.region!;
     this.tokens = {
-      logs: config.tokens!.logs ?? '',
+      // Without a separate logs token, logs go to the tracing account with the traces token,
+      // next to the spans of the same session.
+      logs: config.tokens!.logs || config.tokens!.traces,
       traces: config.tokens!.traces,
     };
     this.endpoint = {
@@ -82,6 +85,7 @@ export class RUMConfig {
     this.customAttributes = config.customAttributes || {};
     this.propagateTraceHeaderCorsUrls = config.propagateTraceHeaderCorsUrls || [];
     this.samplingRate = getIfBetween(config.samplingRate, 0, 100, DEFAULT_SAMPLE_RATE);
+    this.maskUrlQuery = config.maskUrlQuery ?? false;
     this.frustrationThresholds = {
       rageClickCount: getIfMoreThan(
         config.frustrationThresholds?.rageClickCount,
@@ -100,7 +104,6 @@ export class RUMConfig {
       ),
     };
     this.logLevel = this.getLogLevel(config.logLevel ?? DEFAULT_LOG_LEVEL);
-    this.validateConditionalFields();
   }
 
   /**
@@ -138,23 +141,6 @@ export class RUMConfig {
       new URL(config.endpoint.url);
     } catch {
       throw new Error(`Invalid Endpoint URL "${config.endpoint.url}".`);
-    }
-  }
-
-  /**
-   * Validates the conditional fields.
-   */
-  private validateConditionalFields(): void {
-    if (
-      !this.tokens.logs &&
-      (this.enable?.errorTracking || this.enable?.viewEvents || this.enable?.consoleLogs)
-    ) {
-      rumLogger.warn(
-        'Logs token is required in RUM configuration when error tracking, view events, or console logs are enabled. These features will not be sent.',
-      );
-      this.enable.errorTracking = DEFAULT_DISABLE_STATE;
-      this.enable.viewEvents = DEFAULT_DISABLE_STATE;
-      this.enable.consoleLogs = DEFAULT_DISABLE_STATE;
     }
   }
 }

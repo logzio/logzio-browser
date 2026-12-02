@@ -28,17 +28,20 @@ jest.mock('@src/instrumentation', () => ({
   ATTR_SESSION_ID: 'session.id',
   ATTR_VIEW_ID: 'view.id',
   ATTR_REQUEST_PATH: 'request.path',
-  ATTR_WEB_VITAL_NAME: 'web_vital.name',
-  ATTR_WEB_VITAL_VALUE: 'web_vital.value',
-  ATTR_WEB_VITAL_RATING: 'web_vital.rating',
-  ATTR_WEB_VITAL_ID: 'web_vital.id',
-  ATTR_WEB_VITAL_NAVIGATION_TYPE: 'web_vital.navigation_type',
+  ATTR_WEB_VITAL_NAME: 'browser.web_vital.name',
+  ATTR_WEB_VITAL_VALUE: 'browser.web_vital.value',
+  ATTR_WEB_VITAL_DELTA: 'browser.web_vital.delta',
+  ATTR_WEB_VITAL_RATING: 'browser.web_vital.rating',
+  ATTR_WEB_VITAL_ID: 'browser.web_vital.id',
+  ATTR_WEB_VITAL_NAVIGATION_TYPE: 'browser.web_vital.navigation_type',
 }));
 
 // Mock OTel API with tracer mock
 const spanEndMock = jest.fn();
 const startSpanMock = jest.fn(() => ({ end: spanEndMock }));
 const getTracerMock = jest.fn(() => ({ startSpan: startSpanMock }));
+const ROOT_CONTEXT_MOCK = { root: true };
+const deleteSpanMock = jest.fn(() => ROOT_CONTEXT_MOCK);
 
 jest.mock('@opentelemetry/api', () => {
   const { createOtelApiMock } = require('../__utils__/otelApiMocks');
@@ -46,7 +49,9 @@ jest.mock('@opentelemetry/api', () => {
     ...createOtelApiMock(),
     trace: {
       getTracer: getTracerMock,
+      deleteSpan: deleteSpanMock,
     },
+    context: { active: jest.fn(() => ({ withActiveClick: true })) },
   };
 });
 
@@ -73,15 +78,16 @@ describe('WebVitalsAggregator - processing and flush', () => {
       'FCP',
       expect.objectContaining({
         attributes: expect.objectContaining({
-          'web_vital.name': 'FCP',
-          'web_vital.value': 123,
-          'web_vital.rating': 'good',
-          'web_vital.id': 'v1-123',
+          'browser.web_vital.name': 'fcp',
+          'browser.web_vital.value': 123,
+          'browser.web_vital.rating': 'good',
+          'browser.web_vital.id': 'v1-123',
           'session.id': 'session-123',
           'view.id': 'view-456',
           'request.path': expect.any(String),
         }),
       }),
+      ROOT_CONTEXT_MOCK,
     );
     expect(spanEndMock).toHaveBeenCalled();
   });
@@ -95,10 +101,11 @@ describe('WebVitalsAggregator - processing and flush', () => {
       'CLS',
       expect.objectContaining({
         attributes: expect.objectContaining({
-          'web_vital.name': 'CLS',
-          'web_vital.value': 0.02,
+          'browser.web_vital.name': 'cls',
+          'browser.web_vital.value': 0.02,
         }),
       }),
+      ROOT_CONTEXT_MOCK,
     );
     expect(spanEndMock).toHaveBeenCalled();
   });
@@ -123,6 +130,7 @@ describe('WebVitalsAggregator - processing and flush', () => {
           'view.id': 'view-456',
         }),
       }),
+      ROOT_CONTEXT_MOCK,
     );
     expect(spanEndMock).toHaveBeenCalled();
   });
@@ -268,5 +276,52 @@ describe('WebVitalsAggregator - processing and flush', () => {
     // Two span start calls
     expect(startSpanMock).toHaveBeenCalledTimes(2);
     expect(spanEndMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('should keep only the attribution RUM screens use (LCP sub-parts), not raw entries', () => {
+    const agg = new WebVitalsAggregator('session-123', 'view-456');
+    agg.start();
+    lcpCb?.({
+      name: 'LCP',
+      value: 2500,
+      delta: 2500,
+      id: 'v1-lcp',
+      rating: 'needs-improvement',
+      attribution: {
+        target: 'img.hero',
+        url: 'https://cdn.example/hero.jpg',
+        timeToFirstByte: 300,
+        resourceLoadDelay: 200,
+        resourceLoadDuration: 1500,
+        elementRenderDelay: 500,
+        navigationEntry: { name: 'nav', entryType: 'navigation' },
+        lcpEntry: { size: 1000 },
+      },
+    });
+    agg.flushWebVitals();
+
+    const attributes = (startSpanMock.mock.calls[0] as any)[1].attributes;
+    expect(attributes).toEqual(
+      expect.objectContaining({
+        'browser.web_vital.name': 'lcp',
+        'browser.web_vital.delta': 2500,
+        'browser.web_vital.lcp.target': 'img.hero',
+        'browser.web_vital.lcp.time_to_first_byte': 300,
+        'browser.web_vital.lcp.resource_load_delay': 200,
+        'browser.web_vital.lcp.resource_load_duration': 1500,
+        'browser.web_vital.lcp.element_render_delay': 500,
+      }),
+    );
+    expect(Object.keys(attributes).some((k) => k.includes('entry'))).toBe(false);
+  });
+
+  it('should start vitals as root spans, never under an open click', () => {
+    const agg = new WebVitalsAggregator('session-123', 'view-456');
+    agg.start();
+    fcpCb?.({ name: 'FCP', value: 11, id: 'v1-fcp', rating: 'good', attribution: {} });
+    agg.flushWebVitals();
+
+    expect(deleteSpanMock).toHaveBeenCalledWith({ withActiveClick: true });
+    expect((startSpanMock.mock.calls[0] as any)[2]).toBe(ROOT_CONTEXT_MOCK);
   });
 });

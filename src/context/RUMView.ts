@@ -56,6 +56,14 @@ export class RUMView {
   }
 
   /**
+   * Emits the web vitals collected so far. Called when the page is hidden, since the view
+   * may never get a clean end (mobile browsers often skip unload events).
+   */
+  public flushWebVitals(): void {
+    if (this.isActive) this.aggregator?.flushWebVitals();
+  }
+
+  /**
    * Generates a start event to indicate the view has started.
    */
   private generateStartEvent(): void {

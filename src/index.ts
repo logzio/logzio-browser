@@ -3,6 +3,7 @@ import { RUMConfigOptions } from './config/types';
 import { RUMSessionManager } from './context/RUMSessionManager';
 import { LogzioContextManager } from './context/LogzioContextManager';
 import { rumLogger } from './shared';
+import { withoutUserAttributes, userAttributesOf } from './utils/userAttributes';
 import { OpenTelemetryProvider } from './openTelemetry/setup';
 import { NavigationTracker, MutationObserverTracker } from './instrumentation/trackers';
 
@@ -49,6 +50,7 @@ export class LogzioRUM {
       openTelemetryProvider.registerInstrumentations();
       rumLogger.info('LogzioRUM initialized');
     } catch (error) {
+      LogzioRUM.session = null; // never hand a half-started session to setUser/clearUser
       rumLogger.error('Failed to start LogzioRUM due to error: ', error);
     }
   }
@@ -103,7 +105,46 @@ export class LogzioRUM {
     }
 
     const contextManager = LogzioContextManager.getInstance();
-    contextManager.setCustomAttributes(attributes);
+    // The user set by setUser() is managed separately and survives setAttributes().
+    contextManager.setCustomAttributes({
+      ...withoutUserAttributes(attributes),
+      ...userAttributesOf(contextManager.getCurrentCustomAttributes()),
+    });
+  }
+
+  /**
+   * Identifies the signed-in user on all future spans and logs (`enduser.id`, `enduser.name`).
+   * Call after sign-in; call `clearUser()` on sign-out. The ID is stored with the session so it
+   * survives a reload; the name is kept in memory only (pass it again on each page load). A
+   * different user than the one identified earlier in this session starts a new session.
+   * @param user - The user ID, and optionally a display name.
+   */
+  public static setUser(user: { id: string; name?: string }): void {
+    if (!LogzioRUM.instance || !LogzioRUM.session) {
+      rumLogger.warn('LogzioRUM not initialized. Call init() first.');
+      return;
+    }
+    if (typeof user?.id !== 'string' || !user.id) {
+      rumLogger.warn('setUser requires a non-empty string id.');
+      return;
+    }
+    try {
+      LogzioRUM.session.identifyUser(user.id, user.name);
+    } catch (error) {
+      rumLogger.error('Failed to set user:', error);
+    }
+  }
+
+  /**
+   * Sign-out: removes the user set by `setUser` from all future spans and logs, and from storage.
+   */
+  public static clearUser(): void {
+    if (!LogzioRUM.instance || !LogzioRUM.session) return;
+    try {
+      LogzioRUM.session.forgetUser();
+    } catch (error) {
+      rumLogger.error('Failed to clear user:', error);
+    }
   }
 
   /**

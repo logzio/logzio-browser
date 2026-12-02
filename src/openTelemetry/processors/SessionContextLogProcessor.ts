@@ -37,7 +37,9 @@ export class SessionContextLogProcessor implements LogRecordProcessor {
       }
 
       const activeContext = rumContextManager.active();
-      const customAttributes = rumContextManager.getCustomAttributes(activeContext);
+      const customAttributes =
+        rumContextManager.getCustomAttributes(activeContext) ??
+        rumContextManager.getCurrentCustomAttributes();
       if (customAttributes && Object.keys(customAttributes).length > 0) {
         Object.entries(customAttributes).forEach(([key, value]) => {
           if (logRecord.attributes[key] === undefined) {
