@@ -306,4 +306,33 @@ describe('UserInteractions: clicks and the API calls they fire', () => {
     expect(byName('HTTP GET 503')!.status).toEqual({ code: 2, message: 'HTTP 503' });
     expect(byName('HTTP GET 404')!.status.code).toBe(0);
   });
+
+  /** Span duration in ms. */
+  const durationMs = (span: ReadableSpan) => span.duration[0] * 1000 + span.duration[1] / 1e6;
+
+  it('ends the click at its last activity, not after the idle wait', () => {
+    const button = document.getElementById('b')!;
+    let call: ReturnType<typeof startApiCall> | undefined;
+    button.addEventListener('click', () => {
+      call = startApiCall('GET /orders');
+    });
+
+    button.click();
+    jest.advanceTimersByTime(400);
+    call!.end(); // last activity at 400 ms
+    jest.advanceTimersByTime(1500);
+
+    const click = byName('click on')!;
+    expect(durationMs(click)).toBe(400);
+    expect(click.attributes['click.has_activity']).toBe(true);
+  });
+
+  it('a click with no activity has duration 0 and click.has_activity=false', () => {
+    document.getElementById('c')!.click();
+    jest.advanceTimersByTime(1500);
+
+    const click = byName('click on "Cancel')!;
+    expect(durationMs(click)).toBe(0);
+    expect(click.attributes['click.has_activity']).toBe(false);
+  });
 });

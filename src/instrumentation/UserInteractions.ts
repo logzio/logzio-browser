@@ -29,6 +29,7 @@ import {
   ATTR_TARGET_NAME_SOURCE,
   ATTR_TARGET_ROUTE,
   ATTR_ACTION_PENDING_REQUESTS_TIMED_OUT,
+  ATTR_CLICK_HAS_ACTIVITY,
   ATTR_ACTION_ID,
   FrustrationType,
   SpanName,
@@ -198,11 +199,13 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
    * Starts a new span if the provided event should create one.
    * @param element the interacted element
    * @param eventName the name of the event that triggered the span
+   * @param startTime epoch ms of the click, same clock as the end time set in finalizeClick
    * @returns the generated span or undefined if no span started.
    */
   private createSpan(
     element: EventTarget | null | undefined,
     eventName: EventName,
+    startTime: number,
   ): Span | undefined {
     if (!(element instanceof HTMLElement)) {
       return undefined;
@@ -254,7 +257,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
       // A click starts its own trace; its requests get their own traces, linked by action_id.
       const span = this.tracer.startSpan(
         displayName,
-        { attributes },
+        { attributes, startTime },
         trace.deleteSpan(context.active()),
       );
       span.setAttribute(ATTR_ACTION_ID, span.spanContext().spanId);
@@ -300,7 +303,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
     }
     const spanName: string = route ? `${SpanName.NAVIGATION}: ${route}` : SpanName.CLICK;
 
-    const span = this.createSpan(target, SpanName.CLICK);
+    const span = this.createSpan(target, SpanName.CLICK, now);
     if (!span) {
       return;
     }
@@ -541,7 +544,12 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
       click.span.setAttribute(ATTR_FRUSTRATION_TYPE, click.frustrationTypes);
     }
 
-    click.span.end();
+    // Duration = click to last activity (last request end / DOM change); the idle wait after it
+    // is not counted. No activity: duration 0 and has_activity=false, so Apdex can skip it.
+    // A click cut at the 10 s cap still has requests running: it ends now.
+    const hasActivity = (counters.activities || 0) > 0 || click.requestCount > 0;
+    click.span.setAttribute(ATTR_CLICK_HAS_ACTIVITY, hasActivity);
+    click.span.end(click.pendingRequests > 0 ? Date.now() : click.lastActivityTime);
   }
 
   /**

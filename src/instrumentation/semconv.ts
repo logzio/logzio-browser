@@ -12,6 +12,7 @@ export const ATTR_TARGET_TEXT = 'target_text';
 export const ATTR_TARGET_NAME_SOURCE = 'target_name_source';
 export const ATTR_TARGET_ROUTE = 'target_route'; // route a click navigated to (SPA)
 export const ATTR_ACTION_PENDING_REQUESTS_TIMED_OUT = 'pending_requests_timed_out';
+export const ATTR_CLICK_HAS_ACTIVITY = 'click.has_activity'; // false: nothing happened, skip in Apdex
 /* Links a click and the requests/logs it caused (each request keeps its own trace) */
 export const ATTR_ACTION_ID = 'action_id';
 export const ATTR_ACTION_NAME = 'action_name';
