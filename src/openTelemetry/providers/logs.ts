@@ -6,7 +6,13 @@ import {
   BatchLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
-import { SessionContextLogProcessor, RequestPathLogProcessor } from '../processors';
+import {
+  SessionContextLogProcessor,
+  RequestPathLogProcessor,
+  ActionLogRecordProcessor,
+  MaskUrlQueryLogProcessor,
+  SampledLogRecordProcessor,
+} from '../processors';
 import { RUMConfig } from '../../config';
 import { getAuthorizationHeader } from '../../utils/helpers';
 import {
@@ -21,21 +27,31 @@ export function getLogProvider(
   resource: Resource,
   endpoint: string,
   config: RUMConfig,
+  isSampled: () => boolean = () => true,
 ): LoggerProvider {
   return new LoggerProvider({
     resource,
-    processors: getLogProcessors(endpoint, config),
+    processors: getLogProcessors(endpoint, config, isSampled),
   });
 }
 
-function getLogProcessors(endpoint: string, config: RUMConfig): LogRecordProcessor[] {
+function getLogProcessors(
+  endpoint: string,
+  config: RUMConfig,
+  isSampled: () => boolean,
+): LogRecordProcessor[] {
   return [
     new RequestPathLogProcessor(),
     new SessionContextLogProcessor(),
-    new BatchLogRecordProcessor(getLogExporter(endpoint, config), {
-      maxExportBatchSize: MAX_BULK_SIZE,
-      scheduledDelayMillis: MAX_LOG_WAIT_MS,
-    }),
+    new ActionLogRecordProcessor(),
+    ...(config.maskUrlQuery ? [new MaskUrlQueryLogProcessor(config.maskUrlQuery)] : []),
+    new SampledLogRecordProcessor(
+      new BatchLogRecordProcessor(getLogExporter(endpoint, config), {
+        maxExportBatchSize: MAX_BULK_SIZE,
+        scheduledDelayMillis: MAX_LOG_WAIT_MS,
+      }),
+      isSampled,
+    ),
   ];
 }
 

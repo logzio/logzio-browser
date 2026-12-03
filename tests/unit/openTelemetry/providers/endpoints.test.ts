@@ -36,6 +36,7 @@ describe('OpenTelemetryProvider Endpoint Resolution', () => {
         expect.anything(),
         'https://whatever/third/party/logzio/endpoint/logs',
         config,
+        expect.any(Function),
       );
     });
   });
@@ -62,6 +63,7 @@ describe('OpenTelemetryProvider Endpoint Resolution', () => {
         expect.anything(),
         'https://custom.endpoint.com/logs',
         config,
+        expect.any(Function),
       );
     });
 
@@ -86,6 +88,7 @@ describe('OpenTelemetryProvider Endpoint Resolution', () => {
         expect.anything(),
         'https://custom.endpoint.com/logs',
         config,
+        expect.any(Function),
       );
     });
   });
@@ -112,6 +115,7 @@ describe('OpenTelemetryProvider Endpoint Resolution', () => {
         expect.anything(),
         'https://custom.endpoint.com/api/v1',
         config,
+        expect.any(Function),
       );
     });
   });

@@ -36,10 +36,7 @@ jest.mock('@src/instrumentation', () => ({
 import { WebVitalsAggregator } from '@src/aggregations/WebVitalsAggregator';
 
 describe('WebVitalsAggregator - lifecycle', () => {
-  beforeEach(() => {
-    // reset captured callbacks
-    fcpCb = lcpCb = ttfbCb = clsCb = inpCb = undefined;
-  });
+  beforeEach(() => {});
 
   it('start should register all observers and reset state', () => {
     const agg = new WebVitalsAggregator('session-123', 'view-456');
@@ -94,5 +91,18 @@ describe('WebVitalsAggregator - lifecycle', () => {
       agg.start();
     }).not.toThrow();
     expect(typeof fcpCb).toBe('function');
+  });
+
+  it('registers web-vitals callbacks once and feeds only the current view', () => {
+    const first = new WebVitalsAggregator('session-123', 'view-1');
+    first.start();
+    const callback = lcpCb;
+    const second = new WebVitalsAggregator('session-123', 'view-2');
+    second.start();
+    expect(lcpCb).toBe(callback); // not registered again
+
+    lcpCb({ name: 'LCP', value: 1, delta: 1, id: 'v1', rating: 'good' });
+    expect(Object.keys(second.getCollectedMetrics())).toEqual(['LCP']);
+    expect(first.getCollectedMetrics()).toEqual({});
   });
 });

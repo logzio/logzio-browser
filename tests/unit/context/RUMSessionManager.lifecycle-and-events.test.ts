@@ -1,4 +1,4 @@
-import { createUtilsMock } from '../__utils__/utilsMocks';
+import { createUtilsMock, liveSessionStorage } from '../__utils__/utilsMocks';
 import { createSharedMock } from '../__utils__/loggerMocks';
 
 // Mock dependencies before imports
@@ -7,7 +7,7 @@ jest.mock('@src/shared', () => createSharedMock());
 
 const mockOtelInstance = {
   forceFlush: jest.fn(),
-  rerollSampling: jest.fn(),
+  syncSampling: jest.fn(),
 };
 
 jest.mock('@src/openTelemetry/setup', () => ({
@@ -20,6 +20,7 @@ jest.mock('@src/context/RUMView', () => ({
   RUMView: jest.fn().mockImplementation(() => ({
     start: jest.fn(),
     end: jest.fn(),
+    flushWebVitals: jest.fn(),
     getUrl: jest.fn(() => 'https://example.com'),
   })),
 }));
@@ -61,7 +62,7 @@ describe('RUMSessionManager lifecycle and events', () => {
     // NavigationTracker is mocked at the module level
 
     // Default storage behavior
-    (LocalStorageStore.get as jest.Mock).mockReturnValue('existing-session');
+    (LocalStorageStore.get as jest.Mock).mockImplementation(liveSessionStorage('existing-session'));
   });
 
   afterEach(() => {
@@ -136,7 +137,7 @@ describe('RUMSessionManager lifecycle and events', () => {
     // Case A: Session exists — move clock past throttle window without firing timers
     jest.setSystemTime(Date.now() + 2001);
     jest.clearAllMocks();
-    (LocalStorageStore.get as jest.Mock).mockReturnValue('existing-session');
+    (LocalStorageStore.get as jest.Mock).mockImplementation(liveSessionStorage('existing-session'));
 
     manager.resume();
 
@@ -169,6 +170,7 @@ describe('RUMSessionManager lifecycle and events', () => {
     // Simulate hidden
     Object.defineProperty(document, 'hidden', { value: true, writable: true });
     visibilityHandler();
+    expect((RUMView as any).mock.results[0].value.flushWebVitals).toHaveBeenCalled();
     expect(mockOtelInstance.forceFlush).toHaveBeenCalled();
 
     // Simulate visible — move clock past throttle window without firing timers
@@ -179,21 +181,38 @@ describe('RUMSessionManager lifecycle and events', () => {
     expect(LocalStorageStore.set).toHaveBeenCalledWith('logzio-rum-last-activity', '12001');
   });
 
-  it('should end session without clearing session id in beforeunload listener', () => {
+  it('should end session without clearing session id in pagehide listener', () => {
     const config = createConfig({ enable: { navigation: true } });
     const manager = new RUMSessionManager(config as any);
 
     manager.start();
     const viewInstance = (RUMView as any).mock.results[0].value;
 
-    // Find beforeunload listener
-    const unloadHandler = findListenerHandler(eventListenerInstances, DOM_EVENT.BEFORE_UNLOAD);
+    const pageHideHandler = findListenerHandler(eventListenerInstances, DOM_EVENT.PAGE_HIDE);
 
     jest.clearAllMocks();
-    unloadHandler();
+    pageHideHandler({ persisted: false });
 
     expect(viewInstance.end).toHaveBeenCalled();
+    expect(mockOtelInstance.forceFlush).toHaveBeenCalled();
     expect(LocalStorageStore.remove).not.toHaveBeenCalledWith('logzio-rum-session-id');
+  });
+
+  it('should only flush when the page goes into the back/forward cache', () => {
+    const config = createConfig({ enable: { navigation: true } });
+    const manager = new RUMSessionManager(config as any);
+
+    manager.start();
+    const viewInstance = (RUMView as any).mock.results[0].value;
+
+    const pageHideHandler = findListenerHandler(eventListenerInstances, DOM_EVENT.PAGE_HIDE);
+
+    jest.clearAllMocks();
+    pageHideHandler({ persisted: true });
+
+    expect(viewInstance.flushWebVitals).toHaveBeenCalled();
+    expect(mockOtelInstance.forceFlush).toHaveBeenCalled();
+    expect(viewInstance.end).not.toHaveBeenCalled();
   });
 
   it('should handle session changes in storage change listener', () => {

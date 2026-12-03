@@ -13,6 +13,12 @@ import {
 const mockProcessorInstances: any[] = [];
 
 jest.mock('@src/openTelemetry/processors', () => ({
+  ActionRequestSpanProcessor: class MockActionRequestSpanProcessor {
+    __type = 'ActionRequestSpanProcessor';
+  },
+  DropUserAgentSpanProcessor: class MockDropUserAgentSpanProcessor {
+    __type = 'DropUserAgentSpanProcessor';
+  },
   RequestPathSpanProcessor: class MockRequestPathSpanProcessor {
     __type = 'RequestPathSpanProcessor';
     constructor() {
@@ -118,10 +124,12 @@ describe('Traces Provider - Span Processors Configuration', () => {
     const tracerCall = mockConstructCalls.find(([name]) => name === 'WebTracerProvider');
     const processors = tracerCall[1].spanProcessors;
 
-    expect(processors).toHaveLength(3);
+    expect(processors).toHaveLength(5);
     expect(processors[0].__type).toBe('RequestPathSpanProcessor');
     expect(processors[1].__type).toBe('SessionContextSpanProcessor');
-    expect(processors[2].constructor.name).toBe('MockBatchSpanProcessor');
+    expect(processors[2].__type).toBe('ActionRequestSpanProcessor');
+    expect(processors[3].__type).toBe('DropUserAgentSpanProcessor');
+    expect(processors[4].constructor.name).toBe('MockBatchSpanProcessor');
 
     // Verify no FrustrationDetectionProcessor was created
     const frustrationCall = mockConstructCalls.find(
@@ -142,11 +150,13 @@ describe('Traces Provider - Span Processors Configuration', () => {
     const tracerCall = mockConstructCalls.find(([name]) => name === 'WebTracerProvider');
     const processors = tracerCall[1].spanProcessors;
 
-    expect(processors).toHaveLength(4);
+    expect(processors).toHaveLength(6);
     expect(processors[0].__type).toBe('RequestPathSpanProcessor');
     expect(processors[1].__type).toBe('SessionContextSpanProcessor');
-    expect(processors[2].__type).toBe('FrustrationDetectionProcessor');
-    expect(processors[3].constructor.name).toBe('MockBatchSpanProcessor');
+    expect(processors[2].__type).toBe('ActionRequestSpanProcessor');
+    expect(processors[3].__type).toBe('DropUserAgentSpanProcessor');
+    expect(processors[4].__type).toBe('FrustrationDetectionProcessor');
+    expect(processors[5].constructor.name).toBe('MockBatchSpanProcessor');
 
     // Verify FrustrationDetectionProcessor was created with config
     const frustrationCall = mockConstructCalls.find(
@@ -187,8 +197,8 @@ describe('Traces Provider - Span Processors Configuration', () => {
   });
 
   it.each([
-    { frustration: false, expectedCount: 3, description: 'without frustration detection' },
-    { frustration: true, expectedCount: 4, description: 'with frustration detection' },
+    { frustration: false, expectedCount: 5, description: 'without frustration detection' },
+    { frustration: true, expectedCount: 6, description: 'with frustration detection' },
   ])('should create $expectedCount processors $description', ({ frustration, expectedCount }) => {
     const resource = createMockResource({ serviceName: 'test-service' });
     const endpoint = 'https://traces.example.com';
@@ -213,8 +223,8 @@ describe('Traces Provider - Span Processors Configuration', () => {
     expect(processors[expectedCount - 1].constructor.name).toBe('MockBatchSpanProcessor');
 
     if (frustration) {
-      // FrustrationDetectionProcessor should be third (before BatchSpanProcessor)
-      expect(processors[2].__type).toBe('FrustrationDetectionProcessor');
+      // FrustrationDetectionProcessor runs just before BatchSpanProcessor
+      expect(processors[4].__type).toBe('FrustrationDetectionProcessor');
     }
   });
 });

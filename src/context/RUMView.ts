@@ -56,6 +56,16 @@ export class RUMView {
   }
 
   /**
+   * Emits the web vitals collected so far. Called when the page is hidden, since the view
+   * may never get a clean end (mobile browsers often skip unload events).
+   * Also runs after end(): on a page unload, pagehide (which ends the view) fires before
+   * visibilitychange, and web-vitals reports INP/CLS only on that visibilitychange.
+   */
+  public flushWebVitals(): void {
+    this.aggregator?.flushWebVitals();
+  }
+
+  /**
    * Generates a start event to indicate the view has started.
    */
   private generateStartEvent(): void {

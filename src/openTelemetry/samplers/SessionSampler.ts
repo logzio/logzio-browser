@@ -1,4 +1,7 @@
 import { Sampler, SamplingDecision, SamplingResult } from '@opentelemetry/sdk-trace-base';
+import { LocalStorageStore } from '../../utils/Store';
+
+const SAMPLED_KEY = 'logzio-rum-session-sampled';
 
 export class SessionSampler implements Sampler {
   private sampled: boolean;
@@ -15,9 +18,23 @@ export class SessionSampler implements Sampler {
     };
   }
 
-  /** Called by session manager when a new session starts (renewWithNewSessionId). */
-  reroll(): void {
+  /**
+   * Uses the decision stored for this session id, or rolls once and stores it, so a session that
+   * spans page loads and tabs is sampled in or out as a whole.
+   */
+  useSession(sessionId: string): void {
+    const [storedId, decision] = (LocalStorageStore.get(SAMPLED_KEY) ?? '').split(':');
+    if (storedId === sessionId && (decision === '0' || decision === '1')) {
+      this.sampled = decision === '1';
+      return;
+    }
     this.sampled = this.roll();
+    LocalStorageStore.set(SAMPLED_KEY, `${sessionId}:${this.sampled ? 1 : 0}`);
+  }
+
+  /** Whether the current session is sampled. Used to drop logs of unsampled sessions. */
+  isSampled(): boolean {
+    return this.sampled;
   }
 
   private roll(): boolean {
