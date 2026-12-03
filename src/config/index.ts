@@ -85,7 +85,7 @@ export class RUMConfig {
     this.customAttributes = config.customAttributes || {};
     this.propagateTraceHeaderCorsUrls = config.propagateTraceHeaderCorsUrls || [];
     this.samplingRate = getIfBetween(config.samplingRate, 0, 100, DEFAULT_SAMPLE_RATE);
-    this.maskUrlQuery = config.maskUrlQuery ?? false;
+    this.maskUrlQuery = normalizeMaskUrlQuery(config.maskUrlQuery);
     this.frustrationThresholds = {
       rageClickCount: getIfMoreThan(
         config.frustrationThresholds?.rageClickCount,
@@ -143,4 +143,13 @@ export class RUMConfig {
       throw new Error(`Invalid Endpoint URL "${config.endpoint.url}".`);
     }
   }
+}
+
+/** `true`, or a non-empty list of param names (a single name is accepted too); anything else is off. */
+function normalizeMaskUrlQuery(value: unknown): boolean | string[] {
+  if (value === true) return true;
+  const list = (typeof value === 'string' ? [value] : Array.isArray(value) ? value : []).filter(
+    (key): key is string => typeof key === 'string' && key.length > 0,
+  );
+  return list.length > 0 ? list : false;
 }

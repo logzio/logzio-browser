@@ -159,6 +159,13 @@ describe('RUMSessionManager user identity', () => {
     expect(otherTab.getSessionId()).toBe(sessionId);
   });
 
+  it('activity after the session expired starts a new session instead of reviving it', () => {
+    const sessionId = manager.getSessionId();
+    localStorage.setItem('logzio-rum-last-activity', String(Date.now() - 60 * 60_000));
+    manager.resume(); // e.g. a click in a tab whose inactivity check was throttled
+    expect(manager.getSessionId()).not.toBe(sessionId);
+  });
+
   describe('session across page loads', () => {
     it('keeps the same session after the only tab reloads', () => {
       const sessionId = manager.getSessionId();

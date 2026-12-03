@@ -1,4 +1,4 @@
-import { SampledLogRecordProcessor } from '@src/openTelemetry/providers/logs';
+import { SampledLogRecordProcessor } from '@src/openTelemetry/processors';
 
 describe('SampledLogRecordProcessor', () => {
   const inner = {

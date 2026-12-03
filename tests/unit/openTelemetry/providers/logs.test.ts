@@ -78,6 +78,9 @@ jest.mock('@src/openTelemetry/processors', () => {
     RequestPathLogProcessor: MockRequestPathLogProcessor,
     SessionContextLogProcessor: MockSessionContextLogProcessor,
     ActionLogRecordProcessor: MockActionLogRecordProcessor,
+    SampledLogRecordProcessor: jest.requireActual(
+      '@src/openTelemetry/processors/SampledLogRecordProcessor',
+    ).SampledLogRecordProcessor,
   };
 });
 

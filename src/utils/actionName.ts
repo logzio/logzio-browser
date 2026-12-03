@@ -28,8 +28,10 @@ const BUTTON_INPUT_TYPES = new Set(['button', 'submit', 'reset']);
  * @returns the name and where it came from, or null if nothing readable was found.
  */
 export function getActionName(element: HTMLElement): ActionName | null {
-  const custom = element.closest(`[${ACTION_NAME_ATTRIBUTE}]`)?.getAttribute(ACTION_NAME_ATTRIBUTE);
-  if (custom && normalize(custom)) return { name: normalize(custom), source: 'custom_attribute' };
+  const custom = normalize(
+    element.closest(`[${ACTION_NAME_ATTRIBUTE}]`)?.getAttribute(ACTION_NAME_ATTRIBUTE),
+  );
+  if (custom) return { name: custom, source: 'custom_attribute' };
 
   if (element.closest(`[${ACTION_MASK_ATTRIBUTE}]`)) {
     return { name: `<${element.tagName.toLowerCase()}>`, source: 'mask' };
@@ -73,19 +75,19 @@ function fromTestId(element: HTMLElement): ActionName | null {
  */
 function visibleText(element: Element): string {
   let text = '';
-  element.childNodes.forEach((node) => {
+  for (const node of Array.from(element.childNodes)) {
     // Stop early on big clickable containers: only the first ~100 characters are kept anyway.
-    if (text.length > MAX_ACTION_NAME_LENGTH * 2) return;
+    if (text.length > MAX_ACTION_NAME_LENGTH * 2) break;
     if (node.nodeType === Node.TEXT_NODE) {
       text += ` ${node.textContent ?? ''}`;
     } else if (node.nodeType === Node.ELEMENT_NODE) {
       const child = node as Element;
       const tag = child.tagName.toLowerCase();
-      if (FORM_FIELD_TAGS.has(tag) || tag === 'script' || tag === 'style') return;
-      if (child.hasAttribute(ACTION_MASK_ATTRIBUTE)) return;
+      if (FORM_FIELD_TAGS.has(tag) || tag === 'script' || tag === 'style') continue;
+      if (child.hasAttribute(ACTION_MASK_ATTRIBUTE)) continue;
       text += ` ${visibleText(child)}`;
     }
-  });
+  }
   return text;
 }
 

@@ -184,15 +184,6 @@ export class RUMSessionManager {
   }
 
   /**
-   * On a real unload (not the back/forward cache): ends the view and flushes. The session itself
-   * continues: a reload or the next page of a multi-page app picks it up. It ends on inactivity or
-   * max duration, checked by open tabs and on the next page load.
-   */
-  private handlePageUnload(): void {
-    this.end();
-  }
-
-  /**
    * Tries to emit a session end event using a cross-tab lock to prevent duplicates.
    * Only the first tab to acquire the lock will emit the event.
    */
@@ -258,10 +249,15 @@ export class RUMSessionManager {
    * If the session was timed out, renews it.
    */
   public resume(): void {
-    this.updateActivityTime();
-    if (!LocalStorageStore.get(RUMSessionManager.LOGZIO_SESSION_ID) || this.hasEnded) {
+    // Check before recording this activity, or it would revive a session that already expired.
+    if (
+      !LocalStorageStore.get(RUMSessionManager.LOGZIO_SESSION_ID) ||
+      this.hasEnded ||
+      !this.isStoredSessionAlive()
+    ) {
       this.renew();
     }
+    this.updateActivityTime();
   }
 
   /**
@@ -302,12 +298,12 @@ export class RUMSessionManager {
     const apply = () => applyUserAttributes(userId, name);
     if (this.sessionUserHash && this.sessionUserHash !== hash) {
       rumLogger.debug('A different user signed in: starting a new session.');
-      this.renewWithNewSessionId(apply);
+      this.renewWithNewSessionId(apply); // stores the user with the new session
     } else {
       apply();
+      this.sessionUserHash = hash;
+      this.storeUser({ sessionId: this.sessionId, userId, userHash: hash });
     }
-    this.sessionUserHash = hash;
-    this.storeUser({ sessionId: this.sessionId, userId, userHash: hash });
   }
 
   /**
@@ -422,7 +418,7 @@ export class RUMSessionManager {
       if (event.persisted) {
         this.flushOnHide();
       } else {
-        this.handlePageUnload();
+        this.end(); // ends the view; the session continues on the next page load
       }
     });
     this.eventListeners.push(eventListener);

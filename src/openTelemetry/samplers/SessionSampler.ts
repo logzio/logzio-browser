@@ -23,9 +23,9 @@ export class SessionSampler implements Sampler {
    * spans page loads and tabs is sampled in or out as a whole.
    */
   useSession(sessionId: string): void {
-    const stored = LocalStorageStore.get(SAMPLED_KEY);
-    if (stored && stored.startsWith(`${sessionId}:`)) {
-      this.sampled = stored.endsWith(':1');
+    const [storedId, decision] = (LocalStorageStore.get(SAMPLED_KEY) ?? '').split(':');
+    if (storedId === sessionId && (decision === '0' || decision === '1')) {
+      this.sampled = decision === '1';
       return;
     }
     this.sampled = this.roll();

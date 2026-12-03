@@ -350,4 +350,19 @@ describe('RUMConfig', () => {
       });
     });
   });
+
+  it('accepts only true or a non-empty list of names for maskUrlQuery', () => {
+    const make = (maskUrlQuery: unknown) =>
+      new RUMConfig({
+        region: 'us',
+        tokens: { traces: 't' },
+        endpoint: { url: 'https://example.com' },
+        maskUrlQuery,
+      } as any).maskUrlQuery;
+    expect(make(true)).toBe(true);
+    expect(make(['order', '', 3])).toEqual(['order']);
+    expect(make('order')).toEqual(['order']);
+    expect(make([])).toBe(false);
+    expect(make(undefined)).toBe(false);
+  });
 });

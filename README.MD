@@ -45,10 +45,11 @@ LogzioRUM.init({
     version: <<SERVICE_VERSION>>,  // Optional
   },
   customAttributes: {
-    //// Optional, extra fields containing user metadata to be sent with each event
+    //// Optional, extra fields to be sent with each event
+    //// Note: For signed-in user (id and name), use LogzioRUM.setUser() instead.
     //// example:
-    // for the signed-in user, use LogzioRUM.setUser() instead
     // "user.role": user.role,
+    // "tenant.id": tenant.id,
 
     // recommended: add env field (prod, dev, staging...)
     env_id: "prod"

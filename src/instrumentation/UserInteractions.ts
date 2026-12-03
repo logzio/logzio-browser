@@ -148,6 +148,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
 
   public disable(): void {
     if (LogzioUserInteractionInstrumentation.active === this) {
+      LogzioUserInteractionInstrumentation.finalizeOpenClicks(); // also clears their timers
       LogzioUserInteractionInstrumentation.active = null;
     }
     this.removeEventsListeners();
@@ -291,22 +292,20 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
       this.pendingClick = null;
     }
 
-    let spanName: string = SpanName.CLICK;
+    let route: string | undefined;
     if (this.navEvent) {
-      const formattedUrl = this.formatUrlForNavigation(this.navEvent.newUrl);
-      spanName = `${SpanName.NAVIGATION}: ${formattedUrl}`;
+      route = this.formatUrlForNavigation(this.navEvent.newUrl);
       // Clear the nav event after using it
       this.navEvent = null;
     }
+    const spanName: string = route ? `${SpanName.NAVIGATION}: ${route}` : SpanName.CLICK;
 
     const span = this.createSpan(target, SpanName.CLICK);
     if (!span) {
       return;
     }
 
-    if (spanName !== SpanName.CLICK) {
-      span.setAttribute(ATTR_TARGET_ROUTE, spanName.slice(SpanName.NAVIGATION.length + 2));
-    }
+    if (route) span.setAttribute(ATTR_TARGET_ROUTE, route);
 
     const click = this.createNewClickEvent(span, spanName, target as HTMLElement, now);
     this.addClickToHistory(click);
@@ -549,8 +548,9 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
    * The action a request or log starting now belongs to: the latest click still open, if any.
    */
   public static currentAction(): { id: string; name: string } | undefined {
-    const clicks = LogzioUserInteractionInstrumentation.active?.openClicks;
-    const click = clicks && clicks.size > 0 ? Array.from(clicks.values()).pop() : undefined;
+    let click: ClickEvent | undefined;
+    // Maps keep insertion order, so the last entry is the latest click (usually 0-2 entries).
+    LogzioUserInteractionInstrumentation.active?.openClicks.forEach((open) => (click = open));
     return click
       ? { id: click.span.spanContext().spanId, name: (click.span as any).name ?? 'click' }
       : undefined;

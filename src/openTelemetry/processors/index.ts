@@ -6,3 +6,4 @@ export * from './RequestPathSpanProcessor';
 export * from './ActionRequestSpanProcessor';
 export * from './DropUserAgentSpanProcessor';
 export * from './MaskUrlQueryProcessor';
+export * from './SampledLogRecordProcessor';

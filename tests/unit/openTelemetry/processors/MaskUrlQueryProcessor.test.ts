@@ -31,6 +31,27 @@ describe('maskUrlQueryIn', () => {
   });
 });
 
+describe('maskUrlQueryIn keeps the rest of the URL exactly as recorded', () => {
+  it('does not re-encode params it did not mask', () => {
+    expect(
+      maskUrlQueryIn('https://shop.example/?redirect=https://y.com/z&q=hello world&t=1', ['t']),
+    ).toBe('https://shop.example/?redirect=https://y.com/z&q=hello world&t=***');
+  });
+
+  it('keeps the host of protocol-relative URLs', () => {
+    expect(maskUrlQueryIn('//cdn.example/a?x=1', true)).toBe('//cdn.example/a?x=***');
+  });
+
+  it('matches listed names exactly, also when the key is encoded', () => {
+    expect(maskUrlQueryIn('/a?rd=1&order=2', ['order'])).toBe('/a?rd=1&order=***');
+    expect(maskUrlQueryIn('/a?user%20id=7', ['user id'])).toBe('/a?user%20id=***');
+  });
+
+  it('ignores a "?" inside the hash', () => {
+    expect(maskUrlQueryIn('/app#/orders?id=1', true)).toBe('/app#/orders?id=1');
+  });
+});
+
 describe('MaskUrlQuery processors', () => {
   it('masks URL attributes on spans before export', () => {
     const span = {

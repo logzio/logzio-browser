@@ -27,12 +27,31 @@ import {
 } from '../instrumentation';
 
 /**
+ * web-vitals has no way to unregister, so its callbacks are registered once per page and feed
+ * whichever view's aggregator is current, instead of piling up one set per view.
+ */
+let observersRegistered = false;
+
+function registerObserversOnce(): void {
+  if (observersRegistered) return;
+  observersRegistered = true;
+  const collect = (metric: MetricWithAttribution) => WebVitalsAggregator.current?.collect(metric);
+  onFCP(collect);
+  onLCP(collect);
+  onTTFB(collect);
+  onCLS(collect);
+  onINP(collect);
+}
+
+/**
  * Collects Core Web Vitals and emits one zero-duration span per vital.
  * Attribute names follow the OTel `browser.web_vital` event semantic conventions, so a later
  * move to upstream's log events maps 1:1. Attribution is limited to what RUM screens use:
  * LCP and INP sub-parts, the CLS culprit, and the TTFB breakdown.
  */
 export class WebVitalsAggregator {
+  /** The aggregator of the current view; the only one web-vitals callbacks feed. */
+  static current: WebVitalsAggregator | null = null;
   private collectedMetrics: Record<string, MetricWithAttribution> = {};
   private tracer: Tracer = trace.getTracer(LOGZIO_RUM_PROVIDER_NAME);
 
@@ -46,18 +65,13 @@ export class WebVitalsAggregator {
    */
   public start(): void {
     this.collectedMetrics = {};
-    this.registerObservers();
+    WebVitalsAggregator.current = this;
+    registerObserversOnce();
   }
 
-  private registerObservers(): void {
-    const collect = (metric: MetricWithAttribution) => {
-      this.collectedMetrics[metric.name] = metric;
-    };
-    onFCP(collect);
-    onLCP(collect);
-    onTTFB(collect);
-    onCLS(collect);
-    onINP(collect);
+  /** Keeps the latest report of each vital until the next flush. */
+  public collect(metric: MetricWithAttribution): void {
+    this.collectedMetrics[metric.name] = metric;
   }
 
   /**
@@ -86,6 +100,7 @@ export class WebVitalsAggregator {
    */
   public stop(): void {
     this.collectedMetrics = {};
+    if (WebVitalsAggregator.current === this) WebVitalsAggregator.current = null;
   }
 
   /**

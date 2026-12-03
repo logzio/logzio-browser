@@ -13,23 +13,34 @@ export type MaskUrlQuery = boolean | string[];
  * URL is returned unchanged.
  */
 export function maskUrlQueryIn(value: string, rule: MaskUrlQuery): string {
-  if (!rule || !value.includes('?') || !/^(https?:\/\/|\/)/i.test(value)) return value;
+  if (!rule || !/^(https?:\/\/|\/)/i.test(value)) return value;
+  const queryStart = value.indexOf('?');
+  const hashStart = value.indexOf('#');
+  if (queryStart < 0 || (hashStart >= 0 && hashStart < queryStart)) return value;
+  const queryEnd = hashStart < 0 ? value.length : hashStart;
+  const query = value.slice(queryStart + 1, queryEnd);
+  // Only the masked values change; every other character of the URL stays as recorded.
+  const masked = query
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=');
+      if (eq < 0) return pair;
+      const key = pair.slice(0, eq);
+      return shouldMask(key, rule) ? `${key}=${MASKED_VALUE}` : pair;
+    })
+    .join('&');
+  return masked === query
+    ? value
+    : `${value.slice(0, queryStart + 1)}${masked}${value.slice(queryEnd)}`;
+}
+
+function shouldMask(rawKey: string, rule: MaskUrlQuery): boolean {
+  if (rule === true) return true;
+  if (!Array.isArray(rule)) return false;
   try {
-    const url = new URL(value, 'http://relative.invalid');
-    let changed = false;
-    url.searchParams.forEach((_v, key) => {
-      if (rule === true || rule.includes(key)) {
-        url.searchParams.set(key, MASKED_VALUE);
-        changed = true;
-      }
-    });
-    if (!changed) return value;
-    const query = url.search.replace(/%2A/g, '*');
-    return value.startsWith('/')
-      ? `${url.pathname}${query}${url.hash}`
-      : `${url.origin}${url.pathname}${query}${url.hash}`;
+    return rule.includes(decodeURIComponent(rawKey.replace(/\+/g, ' ')));
   } catch {
-    return value;
+    return rule.includes(rawKey);
   }
 }
 

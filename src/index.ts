@@ -50,7 +50,9 @@ export class LogzioRUM {
       openTelemetryProvider.registerInstrumentations();
       rumLogger.info('LogzioRUM initialized');
     } catch (error) {
-      LogzioRUM.session = null; // never hand a half-started session to setUser/clearUser
+      // Never hand a half-started SDK to setUser/setAttributes, and let init() be retried.
+      LogzioRUM.session = null;
+      LogzioRUM.instance = null;
       rumLogger.error('Failed to start LogzioRUM due to error: ', error);
     }
   }

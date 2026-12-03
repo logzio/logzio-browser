@@ -1,7 +1,5 @@
-import { Context } from '@opentelemetry/api';
 import { Resource } from '@opentelemetry/resources';
 import {
-  SdkLogRecord,
   LoggerProvider,
   LogRecordExporter,
   LogRecordProcessor,
@@ -13,6 +11,7 @@ import {
   RequestPathLogProcessor,
   ActionLogRecordProcessor,
   MaskUrlQueryLogProcessor,
+  SampledLogRecordProcessor,
 } from '../processors';
 import { RUMConfig } from '../../config';
 import { getAuthorizationHeader } from '../../utils/helpers';
@@ -54,29 +53,6 @@ function getLogProcessors(
       isSampled,
     ),
   ];
-}
-
-/**
- * Forwards log records only for sampled sessions, so session sampling applies to logs
- * the same way the session sampler applies to spans.
- */
-export class SampledLogRecordProcessor implements LogRecordProcessor {
-  constructor(
-    private readonly inner: LogRecordProcessor,
-    private readonly isSampled: () => boolean,
-  ) {}
-
-  onEmit(logRecord: SdkLogRecord, context?: Context): void {
-    if (this.isSampled()) this.inner.onEmit(logRecord, context);
-  }
-
-  forceFlush(): Promise<void> {
-    return this.inner.forceFlush();
-  }
-
-  shutdown(): Promise<void> {
-    return this.inner.shutdown();
-  }
 }
 
 function getLogExporter(endpoint: string, config: RUMConfig): LogRecordExporter {

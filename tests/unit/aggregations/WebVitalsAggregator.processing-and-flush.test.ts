@@ -59,7 +59,6 @@ import { WebVitalsAggregator } from '@src/aggregations/WebVitalsAggregator';
 
 describe('WebVitalsAggregator - processing and flush', () => {
   beforeEach(() => {
-    fcpCb = lcpCb = ttfbCb = clsCb = inpCb = undefined;
     startSpanMock.mockClear();
     spanEndMock.mockClear();
     getTracerMock.mockClear();
