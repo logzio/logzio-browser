@@ -30,11 +30,19 @@ import {
  * web-vitals has no way to unregister, so its callbacks are registered once per page and feed
  * whichever view's aggregator is current, instead of piling up one set per view.
  */
+const MEASURED_AT_VALUE = new Set(['FCP', 'LCP', 'TTFB']);
 let observersRegistered = false;
+/**
+ * The aggregator of the hard page load. web-vitals measures every vital once per hard load (INP
+ * and CLS over the page's whole life), so all vitals are filed under that view and path, even
+ * when they are reported after a soft navigation.
+ */
+let pageLoad: WebVitalsAggregator | null = null;
 
-function registerObserversOnce(): void {
+function registerObserversOnce(owner: WebVitalsAggregator): void {
   if (observersRegistered) return;
   observersRegistered = true;
+  pageLoad = owner;
   const collect = (metric: MetricWithAttribution) => WebVitalsAggregator.current?.collect(metric);
   onFCP(collect);
   onLCP(collect);
@@ -54,6 +62,7 @@ export class WebVitalsAggregator {
   static current: WebVitalsAggregator | null = null;
   private collectedMetrics: Record<string, MetricWithAttribution> = {};
   private tracer: Tracer = trace.getTracer(LOGZIO_RUM_PROVIDER_NAME);
+  private readonly path: string = window.location.pathname;
 
   constructor(
     private readonly sessionId: string,
@@ -66,7 +75,7 @@ export class WebVitalsAggregator {
   public start(): void {
     this.collectedMetrics = {};
     WebVitalsAggregator.current = this;
-    registerObserversOnce();
+    registerObserversOnce(this);
   }
 
   /** Keeps the latest report of each vital until the next flush. */
@@ -111,6 +120,7 @@ export class WebVitalsAggregator {
   }
 
   private emitWebVitalSpan(metric: MetricWithAttribution): void {
+    const page = pageLoad ?? this;
     const attributes: Record<string, string | number | boolean> = {
       [otelAttributeNames.EVENT_TYPE]: 'web_vital',
       [ATTR_WEB_VITAL_NAME]: metric.name.toLowerCase(),
@@ -119,16 +129,21 @@ export class WebVitalsAggregator {
       [ATTR_WEB_VITAL_ID]: metric.id,
       [ATTR_WEB_VITAL_RATING]: metric.rating,
       [ATTR_WEB_VITAL_NAVIGATION_TYPE]: metric.navigationType || 'unknown',
-      [ATTR_SESSION_ID]: this.sessionId,
-      [ATTR_VIEW_ID]: this.viewId,
-      [ATTR_REQUEST_PATH]: window.location.pathname,
+      [ATTR_SESSION_ID]: page.sessionId,
+      [ATTR_VIEW_ID]: page.viewId,
+      [ATTR_REQUEST_PATH]: page.path,
       ...WebVitalsAggregator.getAttributionAttributes(metric),
     };
 
     // A vital is a fact about the page, never a child of whatever click happens to be open.
+    // FCP, LCP and TTFB values are times since navigation start: the span starts when measured.
+    // ponytail: INP and CLS start at flush time; use their attribution times if a screen needs it.
+    const measuredAt = MEASURED_AT_VALUE.has(metric.name)
+      ? performance.timeOrigin + metric.value
+      : undefined;
     const span = this.tracer.startSpan(
       metric.name,
-      { attributes },
+      { attributes, startTime: measuredAt },
       trace.deleteSpan(context.active()),
     );
     span.end();

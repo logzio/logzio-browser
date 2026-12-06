@@ -13,6 +13,7 @@
 - Sessions continue across page loads and reloads (1.3.0 started a new session on every page load); `session_end` is sent on the next page load of an expired session
 - Default session inactivity timeout is now 30 minutes (was 15)
 - INP and CLS are no longer lost when the page unloads: web-vitals reports them on the `visibilitychange` that follows `pagehide`, after the view ended; they are now sent in a second flush
+- Web vitals are filed under the hard page load they were measured on (`view.id`, `request.path`, `session.id`), not the view current when they are reported after a soft navigation; FCP, LCP and TTFB spans start at their measured time
 - Session sampling decision is stored per session instead of rolled on every page load
 - Add `LogzioRUM.setUser({ id, name })` and `LogzioRUM.clearUser()`: `enduser.id` is stored with the session; a different user starts a new session
 - Add `maskUrlQuery` option to mask query-string values in stored URLs
