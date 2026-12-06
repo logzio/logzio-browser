@@ -82,6 +82,9 @@ export const MUTATION_SIGNIFICANT_ATTRIBUTES = ['class', 'style', 'hidden', 'dis
 /**
  * Dead click detection timing constants (in milliseconds)
  */
+/** Sent as `telemetry.distro.version`; a unit test keeps it equal to package.json. */
+export const SDK_NAME = '@logzio/browser';
+export const SDK_VERSION = '2.0.0';
 export const DEAD_CLICK_FINALIZATION_DELAY_MS = 1000; // Maximum time to wait for effects
 export const DEAD_CLICK_IDLE_WINDOW_MS = 200; // Time to wait for additional effects after last activity
 export const ACTION_MAX_PENDING_REQUESTS_MS = 10_000; // Max time an action stays open waiting for its API calls

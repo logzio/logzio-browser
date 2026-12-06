@@ -11,6 +11,10 @@ export const ATTR_TARGET_ARIA_LABEL = 'target_aria_label';
 export const ATTR_TARGET_TEXT = 'target_text';
 export const ATTR_TARGET_NAME_SOURCE = 'target_name_source';
 export const ATTR_TARGET_ROUTE = 'target_route'; // route a click navigated to (SPA)
+/* routeChange span: start of a view after an in-app navigation */
+export const ATTR_NAVIGATION_TYPE = 'navigation.type'; // push | replace | pop
+export const ATTR_PREVIOUS_ROUTE = 'previous_route';
+export const ATTR_PREVIOUS_VIEW_ID = 'previous_view_id';
 export const ATTR_ACTION_PENDING_REQUESTS_TIMED_OUT = 'pending_requests_timed_out';
 export const ATTR_CLICK_HAS_ACTIVITY = 'click.has_activity'; // false: nothing happened, skip in Apdex
 /* Links a click and the requests/logs it caused (each request keeps its own trace) */
@@ -82,4 +86,5 @@ export const enum SpanName {
   RUM_EXCEPTION = 'rum.exception',
   NAVIGATION = 'Navigation',
   CLICK = 'click',
+  ROUTE_CHANGE = 'routeChange', // start of a view after an in-app navigation
 }

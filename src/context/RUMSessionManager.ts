@@ -11,7 +11,11 @@ import {
   LOGZIO_RUM_PROVIDER_NAME,
 } from '../shared';
 import { OpenTelemetryProvider } from '../openTelemetry/setup';
-import { NavigationEventType, NavigationTracker } from '../instrumentation/trackers';
+import {
+  NavigationEventData,
+  NavigationEventType,
+  NavigationTracker,
+} from '../instrumentation/trackers';
 import { LogzioUserInteractionInstrumentation } from '../instrumentation/UserInteractions';
 import { ATTR_SESSION_ID } from '../instrumentation';
 import { RUMView } from './RUMView';
@@ -469,17 +473,19 @@ export class RUMSessionManager {
    * Starts a new view when a navigation event occurs.
    * If the session has ended or is invalid, renew it first.
    */
-  private onNavigation(): void {
+  private onNavigation(event?: NavigationEventData): void {
+    const previous = this.view;
     if (this.hasEnded || !this.sessionId) {
       rumLogger.debug('Session invalid during navigation, renewing session');
-      this.renew();
-      return; // renew() calls startView()
-    }
-
-    if (window.location.href !== this.view?.getUrl()) {
-      this.view?.end();
+      this.renew(); // renew() calls startView()
+    } else if (!previous || window.location.pathname !== previous.getPath()) {
+      // A new page is a new path; a query or hash change on the same path stays in the view.
+      previous?.end();
       this.startView();
+    } else {
+      return;
     }
+    this.view?.emitRouteChange(previous, event?.type);
   }
 
   /**

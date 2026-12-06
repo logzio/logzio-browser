@@ -21,6 +21,8 @@ jest.mock('@src/context/RUMView', () => ({
     end: jest.fn(),
     flushWebVitals: jest.fn(),
     getUrl: jest.fn(() => 'https://example.com'),
+    getPath: jest.fn(() => '/'),
+    emitRouteChange: jest.fn(),
   })),
 }));
 

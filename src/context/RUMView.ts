@@ -1,7 +1,17 @@
 import { Logger, logs } from '@opentelemetry/api-logs';
 import { AttributeNames as otelAttributeNames } from '@opentelemetry/instrumentation-user-interaction';
 import { ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
-import { ATTR_SESSION_ID, ATTR_VIEW_ID, ATTR_REQUEST_PATH } from '../instrumentation';
+import { context, trace } from '@opentelemetry/api';
+import {
+  ATTR_SESSION_ID,
+  ATTR_VIEW_ID,
+  ATTR_REQUEST_PATH,
+  ATTR_NAVIGATION_TYPE,
+  ATTR_PREVIOUS_ROUTE,
+  ATTR_PREVIOUS_VIEW_ID,
+  SpanName,
+} from '../instrumentation/semconv';
+import type { NavigationType } from '../instrumentation/trackers';
 import { WebVitalsAggregator } from '../aggregations/WebVitalsAggregator';
 import type { RUMConfig } from '../config';
 import { generateId } from '../utils';
@@ -119,6 +129,38 @@ export class RUMView {
       [ATTR_VIEW_ID]: this.viewId,
       [otelAttributeNames.EVENT_TYPE]: eventType,
     };
+  }
+
+  /**
+   * Emits a zero-length `routeChange` span marking the start of this view after an in-app
+   * navigation, so page views = documentLoad + routeChange. Not an action: no click, no Apdex.
+   */
+  public emitRouteChange(previous: RUMView | null, type: NavigationType = 'push'): void {
+    const attributes: Record<string, string> = {
+      [ATTR_SESSION_ID]: this.sessionId,
+      [ATTR_VIEW_ID]: this.viewId,
+      [ATTR_REQUEST_PATH]: this.getPath(),
+      'http.url': this.url,
+      [ATTR_NAVIGATION_TYPE]: type,
+    };
+    if (previous) {
+      attributes[ATTR_PREVIOUS_ROUTE] = previous.getPath();
+      attributes[ATTR_PREVIOUS_VIEW_ID] = previous.getViewId();
+    }
+    const at = Date.now();
+    trace
+      .getTracer(LOGZIO_RUM_PROVIDER_NAME)
+      .startSpan(
+        SpanName.ROUTE_CHANGE,
+        { attributes, startTime: at },
+        trace.deleteSpan(context.active()),
+      )
+      .end(at);
+  }
+
+  /** The path of the page this view is on. */
+  public getPath(): string {
+    return new URL(this.url).pathname;
   }
 
   /**

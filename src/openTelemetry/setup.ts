@@ -18,7 +18,7 @@ import {
 } from '../instrumentation';
 import { LogzioContextManager } from '../context/LogzioContextManager';
 import { EnvironmentCollector, EnvironmentAttributes } from '../utils';
-import { rumLogger, SessionManager } from '../shared';
+import { rumLogger, SessionManager, SDK_NAME, SDK_VERSION } from '../shared';
 import { ATTR_RUM } from '../instrumentation/semconv';
 import { getLogProvider, getTraceProvider } from './providers';
 import { SessionSampler } from './samplers';
@@ -201,7 +201,12 @@ export class OpenTelemetryProvider {
    * @returns The resource.
    */
   private getResource(): Resource {
-    let resource: Resource = resourceFromAttributes({ [ATTR_RUM]: true });
+    // telemetry.sdk.* is OpenTelemetry's own version; telemetry.distro.* is this SDK's.
+    let resource: Resource = resourceFromAttributes({
+      [ATTR_RUM]: true,
+      'telemetry.distro.name': SDK_NAME,
+      'telemetry.distro.version': SDK_VERSION,
+    });
 
     if (this.config.service?.name) {
       resource = resource.merge(

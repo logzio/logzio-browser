@@ -12,6 +12,8 @@
   - `http.user_agent` is no longer sent on spans (`user_agent` is on the resource)
 - Sessions continue across page loads and reloads (1.3.0 started a new session on every page load); `session_end` is sent on the next page load of an expired session
 - Default session inactivity timeout is now 30 minutes (was 15)
+- Resource carries `telemetry.distro.name` (`@logzio/browser`) and `telemetry.distro.version`; `telemetry.sdk.version` is OpenTelemetry's own version
+- A new view starts only when the path changes; a query or hash change on the same path stays in the view. Each in-app navigation to a new path (pushState, replaceState, back/forward) emits a zero-length `routeChange` span with the new view's `view.id`, `request.path` and `http.url`, plus `navigation.type`, `previous_route` and `previous_view_id`, so page views = `documentLoad` + `routeChange`
 - INP and CLS are no longer lost when the page unloads: web-vitals reports them on the `visibilitychange` that follows `pagehide`, after the view ended; they are now sent in a second flush
 - Web vitals are filed under the hard page load they were measured on (`view.id`, `request.path`, `session.id`), not the view current when they are reported after a soft navigation; FCP, LCP and TTFB spans start at their measured time
 - Session sampling decision is stored per session instead of rolled on every page load
