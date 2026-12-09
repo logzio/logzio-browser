@@ -2,8 +2,6 @@
 let fcpCb: any;
 let lcpCb: any;
 let ttfbCb: any;
-let clsCb: any;
-let inpCb: any;
 
 jest.mock('web-vitals/attribution', () => ({
   onFCP: (cb: any) => {
@@ -14,12 +12,6 @@ jest.mock('web-vitals/attribution', () => ({
   },
   onTTFB: (cb: any) => {
     ttfbCb = cb;
-  },
-  onCLS: (cb: any) => {
-    clsCb = cb;
-  },
-  onINP: (cb: any) => {
-    inpCb = cb;
   },
 }));
 
@@ -46,8 +38,6 @@ describe('WebVitalsAggregator - lifecycle', () => {
     expect(typeof fcpCb).toBe('function');
     expect(typeof lcpCb).toBe('function');
     expect(typeof ttfbCb).toBe('function');
-    expect(typeof clsCb).toBe('function');
-    expect(typeof inpCb).toBe('function');
 
     // Add a metric and verify it is stored
     fcpCb?.({ name: 'FCP', value: 123, attribution: {} });
@@ -62,7 +52,7 @@ describe('WebVitalsAggregator - lifecycle', () => {
   it('stop should trigger cleanup (empties collected metrics)', () => {
     const agg = new WebVitalsAggregator('session-123', 'view-456');
     agg.start();
-    clsCb?.({ name: 'CLS', value: 0.02, attribution: {} });
+    lcpCb?.({ name: 'LCP', value: 2500, attribution: {} });
 
     expect(Object.keys(agg.getCollectedMetrics())).toHaveLength(1);
     agg.stop();

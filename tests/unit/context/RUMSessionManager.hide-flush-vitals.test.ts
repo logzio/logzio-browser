@@ -1,8 +1,8 @@
 /**
  * @jest-environment jsdom
  *
- * INP and CLS are reported by web-vitals only when the page is hidden, so they must go out in
- * the flush the SDK does on that same hide, not wait for the batch timer (the tab may be gone).
+ * INP and CLS must go out in the flush the SDK does when the page is hidden or unloaded, not wait
+ * for the batch timer (the tab may be gone).
  */
 import { trace, context } from '@opentelemetry/api';
 import {
@@ -10,28 +10,27 @@ import {
   BatchSpanProcessor,
   InMemorySpanExporter,
 } from '@opentelemetry/sdk-trace-base';
+import {
+  installFakePerformanceObserver,
+  interaction,
+  layoutShift,
+} from '../__utils__/fakePerformanceObserver';
 
-// Like real web-vitals: a window capture-phase listener, registered when onINP/onCLS is called,
-// reports the final value on visibilitychange -> hidden.
-jest.mock('web-vitals/attribution', () => {
-  const onHidden = (name: string, value: number) => (cb: (m: any) => void) =>
-    addEventListener(
-      'visibilitychange',
-      () => {
-        if (document.visibilityState === 'hidden') {
-          cb({ name, value, delta: value, id: `v5-${name}`, rating: 'good', attribution: {} });
-        }
-      },
-      true,
-    );
-  return {
-    onFCP: jest.fn(),
-    onLCP: jest.fn(),
-    onTTFB: jest.fn(),
-    onINP: onHidden('INP', 120),
-    onCLS: onHidden('CLS', 0.02),
-  };
-});
+jest.mock('web-vitals/attribution', () => ({
+  ...jest.requireActual('web-vitals/attribution'),
+  onFCP: jest.fn(),
+  onLCP: jest.fn(),
+  onTTFB: jest.fn(),
+}));
+
+// INP and CLS come from the SDK's own observers. Entries are queued, not delivered: the browser
+// delivers them after a paint, so the flush on hide must take them itself.
+const po = installFakePerformanceObserver();
+const queueInpAndCls = () => {
+  const now = performance.now();
+  po.queue('event', [interaction(1, now + 1, 120)]);
+  po.queue('layout-shift', [layoutShift(now + 2, 0.02)]);
+};
 
 const exporter = new InMemorySpanExporter();
 const provider = new BasicTracerProvider({
@@ -83,9 +82,10 @@ describe('RUMSessionManager: web vitals reported on hide', () => {
   it('page unload (pagehide, then visibilitychange): INP and CLS still go out', async () => {
     const manager = new RUMSessionManager(createConfig({ enable: { webVitals: true } }) as any);
     manager.start();
+    queueInpAndCls();
 
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); // ends the view
-    hide(); // web-vitals reports INP/CLS only now
+    hide();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(exportedVitals()).toEqual(
@@ -100,6 +100,7 @@ describe('RUMSessionManager: web vitals reported on hide', () => {
   it('sends INP and CLS in the flush of the same hide event, not on the batch timer', async () => {
     const manager = new RUMSessionManager(createConfig({ enable: { webVitals: true } }) as any);
     manager.start();
+    queueInpAndCls();
 
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
     Object.defineProperty(document, 'hidden', { value: true, configurable: true });

@@ -177,15 +177,15 @@ This is the contract RUM screens build on. Changes to the SDK internals (includi
 
 ### Web Vitals (Traces)
 
-When `enable.webVitals` is set to `true`, the SDK collects and emits the following web vitals as trace spans. They are emitted when the view ends and when the page is hidden, so the last page's vitals are not lost when the tab closes.
+When `enable.webVitals` is set to `true`, the SDK collects and emits the following web vitals as trace spans. They are emitted when the view ends and when the page is hidden, so the last page's vitals are not lost when the tab closes. FCP, LCP and TTFB belong to the full page load. INP and CLS are measured per view, so each in-app page of a single-page app gets its own; a value sent again for the same view keeps its `browser.web_vital.id`, and the latest one counts.
 
-| Metric                              | Description                                         | Unit             |
-| ----------------------------------- | --------------------------------------------------- | ---------------- |
-| **FCP** (First Contentful Paint)    | Time to first visible paint                         | ms               |
-| **LCP** (Largest Contentful Paint)  | Time until the largest visible element renders      | ms               |
-| **CLS** (Cumulative Layout Shift)   | Visual stability across the session                 | score (unitless) |
-| **INP** (Interaction to Next Paint) | Response time to next paint after user interactions | ms               |
-| **TTFB** (Time to First Byte)       | Time from navigation start to first byte received   | ms               |
+| Metric                              | Description                                        | Unit             |
+| ----------------------------------- | -------------------------------------------------- | ---------------- |
+| **FCP** (First Contentful Paint)    | Time to first visible paint                        | ms               |
+| **LCP** (Largest Contentful Paint)  | Time until the largest visible element renders     | ms               |
+| **CLS** (Cumulative Layout Shift)   | Visual stability while the view was shown          | score (unitless) |
+| **INP** (Interaction to Next Paint) | Slowest response to an interaction during the view | ms               |
+| **TTFB** (Time to First Byte)       | Time from navigation start to first byte received  | ms               |
 
 Each web vital span includes the attribution sub-parts listed in the data model above.
 

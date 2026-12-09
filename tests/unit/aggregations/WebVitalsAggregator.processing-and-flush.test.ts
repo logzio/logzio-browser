@@ -2,8 +2,6 @@
 let fcpCb: any;
 let lcpCb: any;
 let ttfbCb: any;
-let clsCb: any;
-let inpCb: any;
 
 jest.mock('web-vitals/attribution', () => ({
   onFCP: (cb: any) => {
@@ -14,12 +12,6 @@ jest.mock('web-vitals/attribution', () => ({
   },
   onTTFB: (cb: any) => {
     ttfbCb = cb;
-  },
-  onCLS: (cb: any) => {
-    clsCb = cb;
-  },
-  onINP: (cb: any) => {
-    inpCb = cb;
   },
 }));
 
@@ -91,24 +83,6 @@ describe('WebVitalsAggregator - processing and flush', () => {
     expect(spanEndMock).toHaveBeenCalled();
   });
 
-  it('should emit CLS as a span with correct attributes', () => {
-    const agg = new WebVitalsAggregator('session-123', 'view-456');
-    agg.start();
-    clsCb?.({ name: 'CLS', value: 0.02, id: 'v1-cls', rating: 'good', attribution: {} });
-    agg.flushWebVitals();
-    expect(startSpanMock).toHaveBeenCalledWith(
-      'CLS',
-      expect.objectContaining({
-        attributes: expect.objectContaining({
-          'browser.web_vital.name': 'cls',
-          'browser.web_vital.value': 0.02,
-        }),
-      }),
-      ROOT_CONTEXT_MOCK,
-    );
-    expect(spanEndMock).toHaveBeenCalled();
-  });
-
   it('should include request.path and session/view IDs in span attributes', () => {
     const agg = new WebVitalsAggregator('session-123', 'view-456');
     agg.start();
@@ -138,25 +112,6 @@ describe('WebVitalsAggregator - processing and flush', () => {
     const agg = new WebVitalsAggregator('session-123', 'view-456');
     agg.start();
 
-    clsCb?.({
-      name: 'CLS',
-      value: 1,
-      id: 'v1-cls',
-      rating: 'poor',
-      attribution: {
-        largestShiftTarget: 'div',
-        largestShiftTime: 1,
-        largestShiftValue: 0.1,
-        largestShiftEntry: {
-          hadRecentInput: false,
-          sources: [{}],
-        },
-        largestShiftSource: {
-          node: { tagName: 'DIV' },
-        },
-        loadState: 'loaded',
-      },
-    });
     fcpCb?.({
       name: 'FCP',
       value: 2,
@@ -214,38 +169,11 @@ describe('WebVitalsAggregator - processing and flush', () => {
         },
       },
     });
-    inpCb?.({
-      name: 'INP',
-      value: 5,
-      id: 'v1-inp',
-      rating: 'good',
-      attribution: {
-        interactionTarget: 'button',
-        interactionTime: 10,
-        interactionType: 'click',
-        nextPaintTime: 12,
-        processedEventEntries: [{ name: 'click', duration: 50 }],
-        inputDelay: 1,
-        processingDuration: 2,
-        presentationDelay: 3,
-        loadState: 'loaded',
-        longAnimationFrameEntries: [{ duration: 100, scripts: [{}, {}] }],
-        longestScript: {
-          entry: { invokerType: 'user-callback' },
-          subpart: 'script-execution',
-        },
-        totalScriptDuration: 5,
-        totalStyleAndLayoutDuration: 6,
-        totalPaintDuration: 7,
-        totalUnattributedDuration: 8,
-      },
-    });
-
     agg.flushWebVitals();
 
-    // All 5 web vitals should be emitted as spans
-    expect(startSpanMock).toHaveBeenCalledTimes(5);
-    expect(spanEndMock).toHaveBeenCalledTimes(5);
+    // FCP, LCP and TTFB come from web-vitals (INP and CLS are per view: WebVitalsAggregator.per-view)
+    expect(startSpanMock).toHaveBeenCalledTimes(3);
+    expect(spanEndMock).toHaveBeenCalledTimes(3);
 
     // Verify each span has the web_vital event type and includes attribution data
     const calls = startSpanMock.mock.calls as unknown as [string, Record<string, any>][];
