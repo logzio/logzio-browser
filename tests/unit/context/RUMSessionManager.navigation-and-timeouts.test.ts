@@ -97,7 +97,7 @@ describe('RUMSessionManager navigation and timeouts', () => {
     const navigationHandler = subscribeMock.mock.calls[0][1] as Function;
 
     // Case A: Same URL - no change
-    initialViewInstance.getPath.mockReturnValue(window.location.pathname);
+    initialViewInstance.getUrl.mockReturnValue(window.location.href);
 
     jest.clearAllMocks();
     navigationHandler();
@@ -106,7 +106,7 @@ describe('RUMSessionManager navigation and timeouts', () => {
     expect(RUMView).not.toHaveBeenCalled();
 
     // Case B: Different URL - should trigger new view
-    initialViewInstance.getPath.mockReturnValue('/different');
+    initialViewInstance.getUrl.mockReturnValue(`${window.location.origin}/different`);
 
     navigationHandler();
 

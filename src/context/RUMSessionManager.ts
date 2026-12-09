@@ -478,8 +478,7 @@ export class RUMSessionManager {
     if (this.hasEnded || !this.sessionId) {
       rumLogger.debug('Session invalid during navigation, renewing session');
       this.renew(); // renew() calls startView()
-    } else if (!previous || window.location.pathname !== previous.getPath()) {
-      // A new page is a new path; a query or hash change on the same path stays in the view.
+    } else if (!previous || isNewRoute(new URL(previous.getUrl()), window.location)) {
       previous?.end();
       this.startView();
     } else {
@@ -617,4 +616,19 @@ export class RUMSessionManager {
     });
     this.eventListeners = [];
   }
+}
+
+/**
+ * Same rule as Datadog RUM: a new view when the path changes, or when the hash changes and is a
+ * route (`#/cart`), not an in-page anchor (`#reviews` matching an element id). Query-only changes
+ * stay in the view.
+ */
+export function isNewRoute(previous: URL, current: Location): boolean {
+  const hashPath = (hash: string) => hash.split('?')[0];
+  const id = current.hash.substring(1);
+  const isAnchor = id !== '' && !!document.getElementById(id);
+  return (
+    previous.pathname !== current.pathname ||
+    (!isAnchor && hashPath(previous.hash) !== hashPath(current.hash))
+  );
 }

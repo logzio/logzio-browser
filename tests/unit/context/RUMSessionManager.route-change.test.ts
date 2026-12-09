@@ -67,13 +67,24 @@ describe('RUMSessionManager: routeChange span', () => {
     expect(span.attributes['view.id']).not.toBe(before);
   });
 
-  it('replaceState to a new path counts; a query or hash change on the same path does not', () => {
+  it('replaceState to a new path counts; a query change or in-page anchor does not', () => {
+    // An element with id="reviews" exists, so #reviews is an in-page anchor, not a route.
+    const byId = jest
+      .spyOn(document, 'getElementById')
+      .mockImplementation((id) => (id === 'reviews' ? document.body : null));
     history.replaceState({}, '', '/products?page=2');
     history.pushState({}, '', '/products#reviews');
+    byId.mockRestore();
     expect(routeChanges()).toHaveLength(0);
 
     history.replaceState({}, '', '/checkout/42');
     expect(routeChanges().map((s) => s.attributes['navigation.type'])).toEqual(['replace']);
+  });
+
+  it('a hash route change (#/cart) on the same path is a new view, as in Datadog', () => {
+    history.pushState({}, '', '/products#/cart');
+    history.pushState({}, '', '/products#/cart?step=2'); // query inside the hash route: same view
+    expect(routeChanges()).toHaveLength(1);
   });
 
   it('back/forward (popstate) emits a routeChange of type pop', () => {
