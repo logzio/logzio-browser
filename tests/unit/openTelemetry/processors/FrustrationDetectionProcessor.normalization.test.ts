@@ -120,10 +120,11 @@ describe('FrustrationDetectionProcessor - Normalization', () => {
   describe('heavy load detection', () => {
     it('should detect heavy load and normalize attributes', () => {
       const mockSpan = {
-        name: SpanName.NAVIGATION,
+        name: 'click on "Orders"',
         startTime: [1, 0] as [number, number], // 1 second
         endTime: [4, 0] as [number, number], // 4 seconds (3000ms duration)
         attributes: {
+          target_route: '/orders', // a click that changed the route is load-related
           [ATTR_SESSION_ID]: 'test-session',
           [ATTR_VIEW_ID]: 'test-view',
         } as any,

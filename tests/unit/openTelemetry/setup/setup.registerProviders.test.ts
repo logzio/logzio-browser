@@ -71,15 +71,17 @@ describe('OpenTelemetryProvider Registration', () => {
       expect(mockSetGlobalLoggerProvider).toHaveBeenCalledWith(mockLogProvider);
     });
 
-    it('should not set global logger provider when log provider does not exist', () => {
+    it('should set global logger provider with only a traces token (logs go to the tracing account)', () => {
       const config = createConfig({
         tokens: { traces: 'trace-token' },
       });
+      const mockLogProvider = { forceFlush: jest.fn(), shutdown: jest.fn() };
+      mockGetLogProvider.mockReturnValue(mockLogProvider);
 
       const provider = createProviderInstance(config);
       provider.registerProviders();
 
-      expect(mockSetGlobalLoggerProvider).not.toHaveBeenCalled();
+      expect(mockSetGlobalLoggerProvider).toHaveBeenCalledWith(mockLogProvider);
     });
   });
 });

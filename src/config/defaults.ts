@@ -4,7 +4,7 @@ export const DEFAULT_SERVICE_VERSION = '';
 
 /* Session settings */
 export const DEFAULT_SESSION_MAX_DURATION_MS = 4 * 60 * 60 * 1000; // 4 hours
-export const DEFAULT_SESSION_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
+export const DEFAULT_SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
 /* Data settings */
 export const DEFAULT_ENABLE_STATE = true;

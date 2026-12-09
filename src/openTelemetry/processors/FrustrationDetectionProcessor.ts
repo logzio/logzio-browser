@@ -10,7 +10,7 @@ import {
   ATTR_FRUSTRATION_HEAVY_LOAD,
   ATTR_FRUSTRATION_RAGE_CLICK,
   FrustrationType,
-  SpanName,
+  ATTR_TARGET_ROUTE,
 } from '../../instrumentation';
 
 export class FrustrationDetectionProcessor implements SpanProcessor {
@@ -110,7 +110,7 @@ export class FrustrationDetectionProcessor implements SpanProcessor {
    */
   private isLoadRelatedSpan(span: ReadableSpan): boolean {
     if (
-      span.name.startsWith(SpanName.NAVIGATION) ||
+      span.attributes[ATTR_TARGET_ROUTE] !== undefined ||
       span.name === AttributeNames.DOCUMENT_LOAD ||
       span.name === AttributeNames.DOCUMENT_FETCH ||
       span.name === AttributeNames.RESOURCE_FETCH ||

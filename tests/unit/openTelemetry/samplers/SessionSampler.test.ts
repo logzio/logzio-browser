@@ -38,18 +38,6 @@ describe('SessionSampler', () => {
     expect(result.decision).toBe(SamplingDecision.NOT_RECORD);
   });
 
-  it('reroll() can change the decision', () => {
-    jest.spyOn(Math, 'random').mockReturnValue(0.1); // sampled
-    const sampler = new SessionSampler(50);
-    expect(sampler.shouldSample().decision).toBe(SamplingDecision.RECORD_AND_SAMPLED);
-
-    jest.spyOn(Math, 'random').mockReturnValue(0.9); // not sampled
-    sampler.reroll();
-    expect(sampler.shouldSample().decision).toBe(SamplingDecision.NOT_RECORD);
-
-    jest.spyOn(Math, 'random').mockRestore();
-  });
-
   it('toString() returns descriptive string', () => {
     jest.spyOn(Math, 'random').mockReturnValue(0.1);
     const sampler = new SessionSampler(50);

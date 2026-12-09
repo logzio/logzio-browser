@@ -71,9 +71,16 @@ jest.mock('@src/openTelemetry/processors', () => {
       mockConstructCalls.push(['SessionContextLogProcessor']);
     }
   }
+  class MockActionLogRecordProcessor {
+    __type = 'ActionLogRecordProcessor';
+  }
   return {
     RequestPathLogProcessor: MockRequestPathLogProcessor,
     SessionContextLogProcessor: MockSessionContextLogProcessor,
+    ActionLogRecordProcessor: MockActionLogRecordProcessor,
+    SampledLogRecordProcessor: jest.requireActual(
+      '@src/openTelemetry/processors/SampledLogRecordProcessor',
+    ).SampledLogRecordProcessor,
   };
 });
 
@@ -117,7 +124,7 @@ describe('logs provider', () => {
     const options = loggerCall[1];
     expect(options.resource).toBe(resource);
     expect(Array.isArray(options.processors)).toBe(true);
-    expect(options.processors).toHaveLength(3);
+    expect(options.processors).toHaveLength(4);
   });
 
   it('should create processors in correct order', () => {
@@ -138,8 +145,11 @@ describe('logs provider', () => {
     expect(sessionProcessor.__type).toBe('SessionContextLogProcessor');
 
     // Third processor should be BatchLogRecordProcessor
-    const batchProcessor = processors[2];
-    expect(batchProcessor.constructor.name).toBe('MockBatchLogRecordProcessor');
+    // Third processor drops logs of unsampled sessions, then hands off to the batch processor
+    expect(processors[2].__type).toBe('ActionLogRecordProcessor');
+    const sampledProcessor = processors[3];
+    expect(sampledProcessor.constructor.name).toBe('SampledLogRecordProcessor');
+    expect(sampledProcessor.inner.constructor.name).toBe('MockBatchLogRecordProcessor');
   });
 
   it('should configure BatchLogRecordProcessor with correct constants', () => {

@@ -1,4 +1,4 @@
-import { createUtilsMock } from '../__utils__/utilsMocks';
+import { createUtilsMock, liveSessionStorage } from '../__utils__/utilsMocks';
 
 // Mock dependencies before imports using centralized helper
 jest.mock('@src/utils', () => createUtilsMock('new-session-123'));
@@ -18,7 +18,7 @@ jest.mock('@src/openTelemetry/setup', () => ({
   OpenTelemetryProvider: {
     getInstance: jest.fn(() => ({
       forceFlush: jest.fn(),
-      rerollSampling: jest.fn(),
+      syncSampling: jest.fn(),
     })),
   },
 }));
@@ -41,6 +41,8 @@ jest.mock('@src/context/RUMView', () => ({
     start: jest.fn(),
     end: jest.fn(),
     getUrl: jest.fn(() => 'https://example.com'),
+    getPath: jest.fn(() => '/'),
+    emitRouteChange: jest.fn(),
   })),
 }));
 
@@ -65,7 +67,7 @@ describe('RUMSessionManager navigation and timeouts', () => {
       return instance;
     });
 
-    (LocalStorageStore.get as jest.Mock).mockReturnValue('current-session');
+    (LocalStorageStore.get as jest.Mock).mockImplementation(liveSessionStorage('current-session'));
   });
 
   afterEach(() => {
@@ -104,7 +106,7 @@ describe('RUMSessionManager navigation and timeouts', () => {
     expect(RUMView).not.toHaveBeenCalled();
 
     // Case B: Different URL - should trigger new view
-    initialViewInstance.getUrl.mockReturnValue('https://different.com');
+    initialViewInstance.getUrl.mockReturnValue(`${window.location.origin}/different`);
 
     navigationHandler();
 

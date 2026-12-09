@@ -2,8 +2,6 @@
 let fcpCb: any;
 let lcpCb: any;
 let ttfbCb: any;
-let clsCb: any;
-let inpCb: any;
 
 jest.mock('web-vitals/attribution', () => ({
   onFCP: (cb: any) => {
@@ -15,12 +13,6 @@ jest.mock('web-vitals/attribution', () => ({
   onTTFB: (cb: any) => {
     ttfbCb = cb;
   },
-  onCLS: (cb: any) => {
-    clsCb = cb;
-  },
-  onINP: (cb: any) => {
-    inpCb = cb;
-  },
 }));
 
 // Mock instrumentation constants
@@ -28,17 +20,20 @@ jest.mock('@src/instrumentation', () => ({
   ATTR_SESSION_ID: 'session.id',
   ATTR_VIEW_ID: 'view.id',
   ATTR_REQUEST_PATH: 'request.path',
-  ATTR_WEB_VITAL_NAME: 'web_vital.name',
-  ATTR_WEB_VITAL_VALUE: 'web_vital.value',
-  ATTR_WEB_VITAL_RATING: 'web_vital.rating',
-  ATTR_WEB_VITAL_ID: 'web_vital.id',
-  ATTR_WEB_VITAL_NAVIGATION_TYPE: 'web_vital.navigation_type',
+  ATTR_WEB_VITAL_NAME: 'browser.web_vital.name',
+  ATTR_WEB_VITAL_VALUE: 'browser.web_vital.value',
+  ATTR_WEB_VITAL_DELTA: 'browser.web_vital.delta',
+  ATTR_WEB_VITAL_RATING: 'browser.web_vital.rating',
+  ATTR_WEB_VITAL_ID: 'browser.web_vital.id',
+  ATTR_WEB_VITAL_NAVIGATION_TYPE: 'browser.web_vital.navigation_type',
 }));
 
 // Mock OTel API with tracer mock
 const spanEndMock = jest.fn();
 const startSpanMock = jest.fn(() => ({ end: spanEndMock }));
 const getTracerMock = jest.fn(() => ({ startSpan: startSpanMock }));
+const ROOT_CONTEXT_MOCK = { root: true };
+const deleteSpanMock = jest.fn(() => ROOT_CONTEXT_MOCK);
 
 jest.mock('@opentelemetry/api', () => {
   const { createOtelApiMock } = require('../__utils__/otelApiMocks');
@@ -46,7 +41,9 @@ jest.mock('@opentelemetry/api', () => {
     ...createOtelApiMock(),
     trace: {
       getTracer: getTracerMock,
+      deleteSpan: deleteSpanMock,
     },
+    context: { active: jest.fn(() => ({ withActiveClick: true })) },
   };
 });
 
@@ -54,7 +51,6 @@ import { WebVitalsAggregator } from '@src/aggregations/WebVitalsAggregator';
 
 describe('WebVitalsAggregator - processing and flush', () => {
   beforeEach(() => {
-    fcpCb = lcpCb = ttfbCb = clsCb = inpCb = undefined;
     startSpanMock.mockClear();
     spanEndMock.mockClear();
     getTracerMock.mockClear();
@@ -73,32 +69,16 @@ describe('WebVitalsAggregator - processing and flush', () => {
       'FCP',
       expect.objectContaining({
         attributes: expect.objectContaining({
-          'web_vital.name': 'FCP',
-          'web_vital.value': 123,
-          'web_vital.rating': 'good',
-          'web_vital.id': 'v1-123',
+          'browser.web_vital.name': 'fcp',
+          'browser.web_vital.value': 123,
+          'browser.web_vital.rating': 'good',
+          'browser.web_vital.id': 'v1-123',
           'session.id': 'session-123',
           'view.id': 'view-456',
           'request.path': expect.any(String),
         }),
       }),
-    );
-    expect(spanEndMock).toHaveBeenCalled();
-  });
-
-  it('should emit CLS as a span with correct attributes', () => {
-    const agg = new WebVitalsAggregator('session-123', 'view-456');
-    agg.start();
-    clsCb?.({ name: 'CLS', value: 0.02, id: 'v1-cls', rating: 'good', attribution: {} });
-    agg.flushWebVitals();
-    expect(startSpanMock).toHaveBeenCalledWith(
-      'CLS',
-      expect.objectContaining({
-        attributes: expect.objectContaining({
-          'web_vital.name': 'CLS',
-          'web_vital.value': 0.02,
-        }),
-      }),
+      ROOT_CONTEXT_MOCK,
     );
     expect(spanEndMock).toHaveBeenCalled();
   });
@@ -123,6 +103,7 @@ describe('WebVitalsAggregator - processing and flush', () => {
           'view.id': 'view-456',
         }),
       }),
+      ROOT_CONTEXT_MOCK,
     );
     expect(spanEndMock).toHaveBeenCalled();
   });
@@ -131,25 +112,6 @@ describe('WebVitalsAggregator - processing and flush', () => {
     const agg = new WebVitalsAggregator('session-123', 'view-456');
     agg.start();
 
-    clsCb?.({
-      name: 'CLS',
-      value: 1,
-      id: 'v1-cls',
-      rating: 'poor',
-      attribution: {
-        largestShiftTarget: 'div',
-        largestShiftTime: 1,
-        largestShiftValue: 0.1,
-        largestShiftEntry: {
-          hadRecentInput: false,
-          sources: [{}],
-        },
-        largestShiftSource: {
-          node: { tagName: 'DIV' },
-        },
-        loadState: 'loaded',
-      },
-    });
     fcpCb?.({
       name: 'FCP',
       value: 2,
@@ -207,38 +169,11 @@ describe('WebVitalsAggregator - processing and flush', () => {
         },
       },
     });
-    inpCb?.({
-      name: 'INP',
-      value: 5,
-      id: 'v1-inp',
-      rating: 'good',
-      attribution: {
-        interactionTarget: 'button',
-        interactionTime: 10,
-        interactionType: 'click',
-        nextPaintTime: 12,
-        processedEventEntries: [{ name: 'click', duration: 50 }],
-        inputDelay: 1,
-        processingDuration: 2,
-        presentationDelay: 3,
-        loadState: 'loaded',
-        longAnimationFrameEntries: [{ duration: 100, scripts: [{}, {}] }],
-        longestScript: {
-          entry: { invokerType: 'user-callback' },
-          subpart: 'script-execution',
-        },
-        totalScriptDuration: 5,
-        totalStyleAndLayoutDuration: 6,
-        totalPaintDuration: 7,
-        totalUnattributedDuration: 8,
-      },
-    });
-
     agg.flushWebVitals();
 
-    // All 5 web vitals should be emitted as spans
-    expect(startSpanMock).toHaveBeenCalledTimes(5);
-    expect(spanEndMock).toHaveBeenCalledTimes(5);
+    // FCP, LCP and TTFB come from web-vitals (INP and CLS are per view: WebVitalsAggregator.per-view)
+    expect(startSpanMock).toHaveBeenCalledTimes(3);
+    expect(spanEndMock).toHaveBeenCalledTimes(3);
 
     // Verify each span has the web_vital event type and includes attribution data
     const calls = startSpanMock.mock.calls as unknown as [string, Record<string, any>][];
@@ -268,5 +203,52 @@ describe('WebVitalsAggregator - processing and flush', () => {
     // Two span start calls
     expect(startSpanMock).toHaveBeenCalledTimes(2);
     expect(spanEndMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('should keep only the attribution RUM screens use (LCP sub-parts), not raw entries', () => {
+    const agg = new WebVitalsAggregator('session-123', 'view-456');
+    agg.start();
+    lcpCb?.({
+      name: 'LCP',
+      value: 2500,
+      delta: 2500,
+      id: 'v1-lcp',
+      rating: 'needs-improvement',
+      attribution: {
+        target: 'img.hero',
+        url: 'https://cdn.example/hero.jpg',
+        timeToFirstByte: 300,
+        resourceLoadDelay: 200,
+        resourceLoadDuration: 1500,
+        elementRenderDelay: 500,
+        navigationEntry: { name: 'nav', entryType: 'navigation' },
+        lcpEntry: { size: 1000 },
+      },
+    });
+    agg.flushWebVitals();
+
+    const attributes = (startSpanMock.mock.calls[0] as any)[1].attributes;
+    expect(attributes).toEqual(
+      expect.objectContaining({
+        'browser.web_vital.name': 'lcp',
+        'browser.web_vital.delta': 2500,
+        'browser.web_vital.lcp.target': 'img.hero',
+        'browser.web_vital.lcp.time_to_first_byte': 300,
+        'browser.web_vital.lcp.resource_load_delay': 200,
+        'browser.web_vital.lcp.resource_load_duration': 1500,
+        'browser.web_vital.lcp.element_render_delay': 500,
+      }),
+    );
+    expect(Object.keys(attributes).some((k) => k.includes('entry'))).toBe(false);
+  });
+
+  it('should start vitals as root spans, never under an open click', () => {
+    const agg = new WebVitalsAggregator('session-123', 'view-456');
+    agg.start();
+    fcpCb?.({ name: 'FCP', value: 11, id: 'v1-fcp', rating: 'good', attribution: {} });
+    agg.flushWebVitals();
+
+    expect(deleteSpanMock).toHaveBeenCalledWith({ withActiveClick: true });
+    expect((startSpanMock.mock.calls[0] as any)[2]).toBe(ROOT_CONTEXT_MOCK);
   });
 });
