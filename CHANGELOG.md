@@ -13,17 +13,17 @@
 - Sessions continue across page loads and reloads (1.3.0 started a new session on every page load); `session_end` is sent on the next page load of an expired session
 - Default session inactivity timeout is now 30 minutes (was 15)
 - Resource carries `telemetry.distro.name` (`@logzio/browser`) and `telemetry.distro.version`; `telemetry.sdk.version` is OpenTelemetry's own version
-- A new view starts when the path changes, or when the hash changes and is a route (`#/cart`), not an in-page anchor; a query-only change stays in the view (same rule as Datadog RUM). Each such in-app navigation (pushState, replaceState, back/forward) emits a zero-length `routeChange` span with the new view's `view.id`, `request.path` and `http.url`, plus `navigation.type`, `previous_route` and `previous_view_id`, so page views = `documentLoad` + `routeChange`
-- INP and CLS are no longer lost when the page unloads: web-vitals reports them on the `visibilitychange` that follows `pagehide`, after the view ended; they are now sent in a second flush
-- FCP, LCP and TTFB are filed under the hard page load they were measured on (`view.id`, `request.path`, `session.id`), even when reported after a soft navigation, and their spans start at their measured time
-- INP and CLS are measured per view (as Datadog RUM does): each in-app page gets its own INP (p98 interaction) and CLS (largest session window), filed under that page's view, with `navigation_type` `soft-navigation`. An interaction is counted on the view showing when it started, even if reported after the route change. Sent again with the same `browser.web_vital.id` when the value grows; CLS is sent even when 0 (Chromium only, as before)
-- Session sampling decision is stored per session instead of rolled on every page load
+- A new view starts when the path changes, or when the hash changes and is a route (`#/cart`), not an in-page anchor; a query-only change stays in the view. Each such in-app navigation (pushState, replaceState, back/forward) emits a zero-length `routeChange` span with the new view's `view.id`, `request.path` and `http.url`, plus `navigation.type`, `previous_route` and `previous_view_id`, so page views = `documentLoad` + `routeChange`
+- INP and CLS are no longer lost when the user leaves the page
+- FCP, LCP and TTFB are filed under the hard page load they were measured on (`view.id`, `request.path`, `session.id`), even when reported after an in-app navigation; their spans sit at the time they were measured
+- INP and CLS are measured per view: each in-app page gets its own INP and CLS, with `navigation_type` `soft-navigation`. An updated value is sent again with the same `browser.web_vital.id`; keep the latest. CLS is Chromium only, as before
+- Sampling is decided once per session, so a sampled-out session stays out across page loads
 - Add `LogzioRUM.setUser({ id, name })` and `LogzioRUM.clearUser()`: `enduser.id` is stored with the session; a different user starts a new session
 - Add `maskUrlQuery` option to mask query-string values in stored URLs
 - Fetch/XHR spans with HTTP status 500 and above get error status
 - `tokens.logs` defaults to `tokens.traces`
-- Flush on `pagehide` instead of `beforeunload`
-- Device type from UA Client Hints, then UA tokens; breakpoints 960/1280
+- Data collected just before the user leaves the page is no longer lost, including on mobile and with the back/forward cache
+- More accurate device type (mobile, tablet, desktop)
 - The SDK no longer traces its own export requests
 - A failed start no longer blocks a retry of `init()`
 - Remove the unused `zone.js` dependency

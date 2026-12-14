@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  *
- * INP and CLS per view (Datadog model): each in-app page gets its own INP and CLS, filed under
+ * INP and CLS per view: each in-app page gets its own INP and CLS, filed under
  * that page's view; an interaction is counted on the view that was showing when it started.
  */
 import { trace } from '@opentelemetry/api';
@@ -55,7 +55,6 @@ describe('WebVitalsAggregator: INP and CLS per view', () => {
     // Soft navigation to /cart. The click that caused it is reported after the route change.
     history.pushState({}, '', '/cart');
     pageA.flushWebVitals();
-    pageA.stop();
     const pageB = new WebVitalsAggregator('session-1', 'view-b');
     pageB.start();
     const t = pageB.startedAt;
@@ -101,7 +100,6 @@ describe('WebVitalsAggregator: INP and CLS per view', () => {
     exporter.reset();
     pageB.flushWebVitals();
     expect(vitals()).toEqual([]);
-    pageB.stop();
   });
 
   it('INP is the p98 interaction: one in 50 of the slowest is dropped', () => {
@@ -116,6 +114,5 @@ describe('WebVitalsAggregator: INP and CLS per view', () => {
     page.flushWebVitals();
     const [inp] = vitals().filter((v) => v.name === 'INP');
     expect(inp['browser.web_vital.value']).toBe(60);
-    page.stop();
   });
 });

@@ -81,7 +81,7 @@ describe('RUMSessionManager: routeChange span', () => {
     expect(routeChanges().map((s) => s.attributes['navigation.type'])).toEqual(['replace']);
   });
 
-  it('a hash route change (#/cart) on the same path is a new view, as in Datadog', () => {
+  it('a hash route change (#/cart) on the same path is a new view', () => {
     history.pushState({}, '', '/products#/cart');
     history.pushState({}, '', '/products#/cart?step=2'); // query inside the hash route: same view
     expect(routeChanges()).toHaveLength(1);

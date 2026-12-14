@@ -53,6 +53,8 @@ export class LogzioRUM {
       // Never hand a half-started SDK to setUser/setAttributes, and let init() be retried.
       LogzioRUM.session = null;
       LogzioRUM.instance = null;
+      // The provider singleton holds this attempt's config; a retry must build a new one.
+      OpenTelemetryProvider.shutdown().catch(() => {});
       rumLogger.error('Failed to start LogzioRUM due to error: ', error);
     }
   }

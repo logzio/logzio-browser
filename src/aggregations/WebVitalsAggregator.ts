@@ -50,7 +50,7 @@ function registerObserversOnce(owner: WebVitalsAggregator): void {
   onFCP(collect);
   onLCP(collect);
   onTTFB(collect);
-  // INP and CLS are measured per view, as Datadog RUM does: web-vitals only measures them over the
+  // INP and CLS are measured per view: web-vitals only measures them over the
   // whole page life. ponytail: durationThreshold 16 (the minimum) so fast views still get an INP;
   // interactions under 16 ms are not seen.
   const onInteraction = (entries: PerformanceEntry[]) =>
@@ -58,7 +58,6 @@ function registerObserversOnce(owner: WebVitalsAggregator): void {
   const onShift = (entries: PerformanceEntry[]) =>
     entries.forEach((e) => viewAt(e.startTime)?.addLayoutShift(e as LayoutShift));
   observe('event', onInteraction, { durationThreshold: 16 });
-  observe('first-input', onInteraction);
   clsSupported = observe('layout-shift', onShift);
 }
 
@@ -250,14 +249,6 @@ export class WebVitalsAggregator {
   }
 
   /**
-   * Stops the aggregator and drops anything collected but not yet emitted.
-   */
-  public stop(): void {
-    this.collectedMetrics = {};
-    if (WebVitalsAggregator.current === this) WebVitalsAggregator.current = null;
-  }
-
-  /**
    * Returns the collected metrics.
    */
   public getCollectedMetrics(): Record<string, MetricWithAttribution> {
@@ -362,7 +353,7 @@ export class WebVitalsAggregator {
     };
     this.tracer
       .startSpan(name, { attributes, startTime }, trace.deleteSpan(context.active()))
-      .end();
+      .end(startTime);
   }
 
   /**

@@ -42,7 +42,6 @@ describe('WebVitalsAggregator: page attribution', () => {
     pageA.start();
 
     history.pushState({}, '', '/b'); // soft navigation: new view
-    pageA.stop();
     const pageB = new WebVitalsAggregator('session-1', 'view-b');
     pageB.start();
 

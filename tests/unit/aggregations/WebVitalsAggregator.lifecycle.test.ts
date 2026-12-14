@@ -49,16 +49,6 @@ describe('WebVitalsAggregator - lifecycle', () => {
     expect(typeof fcpCb).toBe('function');
   });
 
-  it('stop should trigger cleanup (empties collected metrics)', () => {
-    const agg = new WebVitalsAggregator('session-123', 'view-456');
-    agg.start();
-    lcpCb?.({ name: 'LCP', value: 2500, attribution: {} });
-
-    expect(Object.keys(agg.getCollectedMetrics())).toHaveLength(1);
-    agg.stop();
-    expect(Object.keys(agg.getCollectedMetrics())).toHaveLength(0);
-  });
-
   it('getCollectedMetrics should return a defensive copy', () => {
     const agg = new WebVitalsAggregator('session-123', 'view-456');
     agg.start();

@@ -499,9 +499,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
     // - No form submissions
     // - No input changes
     // - No focus/blur events (for interactive elements)
-    const hasActivity = (counters.activities || 0) > 0 || click.requestCount > 0;
-
-    if (!hasActivity) {
+    if (!hasActivity(click, counters)) {
       rumLogger.debug('Click recognized as dead - no activities detected');
       click.frustrationTypes.push(FrustrationType.DEAD_CLICK);
     }
@@ -547,8 +545,7 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
     // Duration = click to last activity (last request end / DOM change); the idle wait after it
     // is not counted. No activity: duration 0 and has_activity=false, so Apdex can skip it.
     // A click cut at the 10 s cap still has requests running: it ends now.
-    const hasActivity = (counters.activities || 0) > 0 || click.requestCount > 0;
-    click.span.setAttribute(ATTR_CLICK_HAS_ACTIVITY, hasActivity);
+    click.span.setAttribute(ATTR_CLICK_HAS_ACTIVITY, hasActivity(click, counters));
     click.span.end(click.pendingRequests > 0 ? Date.now() : click.lastActivityTime);
   }
 
@@ -631,4 +628,9 @@ export class LogzioUserInteractionInstrumentation extends InstrumentationBase<Lo
       return fullUrl;
     }
   }
+}
+
+/** A DOM change, input/focus/form event, or request since the click. */
+function hasActivity(click: ClickEvent, counters: EventsCounter): boolean {
+  return (counters.activities || 0) > 0 || click.requestCount > 0;
 }

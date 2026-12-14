@@ -36,7 +36,7 @@ export class RUMConfig {
 
   /**
    * Initializes the RUM configuration.
-   * Verifies required fields, sets default values, and validates conditional fields.
+   * Verifies required fields and sets default values.
    * @param config - The RUM configuration options.
    */
   constructor(config: Partial<RUMConfigOptions>) {
