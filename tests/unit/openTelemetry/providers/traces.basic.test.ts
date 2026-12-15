@@ -10,6 +10,12 @@ import {
 
 // Mock processors
 jest.mock('@src/openTelemetry/processors', () => ({
+  ActionRequestSpanProcessor: class MockActionRequestSpanProcessor {
+    __type = 'ActionRequestSpanProcessor';
+  },
+  DropUserAgentSpanProcessor: class MockDropUserAgentSpanProcessor {
+    __type = 'DropUserAgentSpanProcessor';
+  },
   RequestPathSpanProcessor: class MockRequestPathSpanProcessor {
     __type = 'RequestPathSpanProcessor';
     constructor() {
@@ -143,10 +149,10 @@ describe('Traces Provider - Basic Functionality', () => {
     const processors = tracerCall[1].spanProcessors;
 
     // Should have RequestPathSpanProcessor, SessionContextSpanProcessor, and BatchSpanProcessor
-    expect(processors).toHaveLength(3);
+    expect(processors).toHaveLength(5);
     expect(processors[0].__type).toBe('RequestPathSpanProcessor');
     expect(processors[1].__type).toBe('SessionContextSpanProcessor');
-    expect(processors[2].constructor.name).toBe('MockBatchSpanProcessor');
+    expect(processors[4].constructor.name).toBe('MockBatchSpanProcessor');
   });
 
   it('should handle missing frustrationDetection property gracefully', () => {
@@ -160,10 +166,10 @@ describe('Traces Provider - Basic Functionality', () => {
     const processors = tracerCall[1].spanProcessors;
 
     // Should have RequestPathSpanProcessor, SessionContextSpanProcessor, and BatchSpanProcessor (no frustration detection)
-    expect(processors).toHaveLength(3);
+    expect(processors).toHaveLength(5);
     expect(processors[0].__type).toBe('RequestPathSpanProcessor');
     expect(processors[1].__type).toBe('SessionContextSpanProcessor');
-    expect(processors[2].constructor.name).toBe('MockBatchSpanProcessor');
+    expect(processors[4].constructor.name).toBe('MockBatchSpanProcessor');
   });
 
   it('should integrate all components correctly', () => {
@@ -200,6 +206,6 @@ describe('Traces Provider - Basic Functionality', () => {
     const options = tracerCall[1];
     expect(options.resource).toBe(resource);
     expect(options.sampler.__type).toBe('SessionSampler');
-    expect(options.spanProcessors).toHaveLength(4);
+    expect(options.spanProcessors).toHaveLength(6);
   });
 });

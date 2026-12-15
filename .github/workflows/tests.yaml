@@ -28,7 +28,7 @@ jobs:
   unit-and-integration-tests:
     name: Unit, Integration, and Browser Tests
     needs: lint-and-format
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.59 has no chromium for ubuntu 26.04; back to latest after a Playwright bump
     strategy:
       matrix:
         node-version: [20.x, 22.x]

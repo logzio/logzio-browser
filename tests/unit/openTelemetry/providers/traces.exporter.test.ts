@@ -15,6 +15,12 @@ import {
 
 // Mock processors
 jest.mock('@src/openTelemetry/processors', () => ({
+  ActionRequestSpanProcessor: class MockActionRequestSpanProcessor {
+    __type = 'ActionRequestSpanProcessor';
+  },
+  DropUserAgentSpanProcessor: class MockDropUserAgentSpanProcessor {
+    __type = 'DropUserAgentSpanProcessor';
+  },
   RequestPathSpanProcessor: class MockRequestPathSpanProcessor {
     __type = 'RequestPathSpanProcessor';
     constructor() {

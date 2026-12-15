@@ -212,7 +212,12 @@ export class EnvironmentCollector {
   }
 
   /**
-   * Consolidates all device type detection logic into a single, comprehensive method.
+   * Detects the device type. Signals in order of trust:
+   * 1. UA Client Hints `mobile` flag (true = phone).
+   * 2. User agent tokens (iPad/Tablet/Android without "Mobile" = tablet; Mobile/iPhone/Android = phone).
+   * 3. iPadOS reports a desktop "Macintosh" UA; touch points give it away.
+   * 4. Client Hints `mobile: false` or a desktop OS token = desktop.
+   * 5. Screen size only when nothing else is known, on the larger dimension.
    */
   private static getDeviceType(
     isMobileFromUAData: boolean | undefined,
@@ -220,33 +225,33 @@ export class EnvironmentCollector {
     screenWidth: number,
     screenHeight: number,
   ): DeviceType {
-    if (isMobileFromUAData !== undefined) {
-      if (isMobileFromUAData) {
-        return DeviceType.MOBILE;
-      }
-      return this.getDeviceTypeFromScreenSize(screenWidth, screenHeight);
-    }
+    if (isMobileFromUAData === true) return DeviceType.MOBILE;
 
-    if (userAgent.includes('Mobile') || userAgent.includes('Android')) {
-      return DeviceType.MOBILE;
-    }
-    if (userAgent.includes('iPad') || userAgent.includes('Tablet')) {
+    if (/iPad|Tablet/i.test(userAgent)) return DeviceType.TABLET;
+    if (/Android/i.test(userAgent) && !/Mobile/i.test(userAgent)) return DeviceType.TABLET;
+    if (/Mobile|iPhone|Android/i.test(userAgent)) return DeviceType.MOBILE;
+    if (/Macintosh/i.test(userAgent) && (navigator?.maxTouchPoints ?? 0) > 1) {
       return DeviceType.TABLET;
     }
+
+    // Client Hints said "not mobile", or a desktop OS, and the UA names no handheld: desktop.
+    if (isMobileFromUAData === false) return DeviceType.DESKTOP;
+    if (/Windows|Macintosh|X11|Linux|CrOS/i.test(userAgent)) return DeviceType.DESKTOP;
 
     return this.getDeviceTypeFromScreenSize(screenWidth, screenHeight);
   }
 
   /**
-   * Determines device type based on screen size.
+   * Last-resort guess from screen size, on the larger dimension.
    */
   private static getDeviceTypeFromScreenSize(
     screenWidth: number,
     screenHeight: number,
   ): DeviceType {
-    const minDimension = Math.min(screenWidth, screenHeight);
-    if (minDimension < DEVICE_BREAKPOINTS.MOBILE_MAX) return DeviceType.MOBILE;
-    if (minDimension < DEVICE_BREAKPOINTS.TABLET_MAX) return DeviceType.TABLET;
+    const maxDimension = Math.max(screenWidth, screenHeight);
+    if (!maxDimension) return DeviceType.DESKTOP;
+    if (maxDimension < DEVICE_BREAKPOINTS.MOBILE_MAX) return DeviceType.MOBILE;
+    if (maxDimension < DEVICE_BREAKPOINTS.TABLET_MAX) return DeviceType.TABLET;
     return DeviceType.DESKTOP;
   }
 }

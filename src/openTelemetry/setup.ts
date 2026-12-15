@@ -2,7 +2,7 @@ import { WebTracerProvider } from '@opentelemetry/sdk-trace-web';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
 import { Instrumentation, registerInstrumentations } from '@opentelemetry/instrumentation';
 import type { Resource } from '@opentelemetry/resources';
-import { emptyResource, resourceFromAttributes } from '@opentelemetry/resources';
+import { resourceFromAttributes } from '@opentelemetry/resources';
 import { LoggerProvider } from '@opentelemetry/sdk-logs';
 import { context } from '@opentelemetry/api';
 import { logs } from '@opentelemetry/api-logs';
@@ -18,7 +18,8 @@ import {
 } from '../instrumentation';
 import { LogzioContextManager } from '../context/LogzioContextManager';
 import { EnvironmentCollector, EnvironmentAttributes } from '../utils';
-import { rumLogger, SessionManager } from '../shared';
+import { rumLogger, SessionManager, SDK_NAME, SDK_VERSION } from '../shared';
+import { ATTR_RUM } from '../instrumentation/semconv';
 import { getLogProvider, getTraceProvider } from './providers';
 import { SessionSampler } from './samplers';
 
@@ -44,7 +45,7 @@ export class OpenTelemetryProvider {
 
     this.sessionSampler = new SessionSampler(config.samplingRate);
     this.traceProvider = this.getTraceProvider();
-    if (config.tokens.logs) this.logProvider = this.getLogProvider();
+    this.logProvider = this.getLogProvider();
   }
 
   /**
@@ -158,11 +159,11 @@ export class OpenTelemetryProvider {
   }
 
   /**
-   * Re-rolls the session sampling decision.
-   * Called by the session manager when a new session starts.
+   * Applies the sampling decision of the given session (rolled once per session, stored with it).
+   * Called by the session manager whenever the session id is set.
    */
-  public rerollSampling(): void {
-    this.sessionSampler.reroll();
+  public syncSampling(sessionId: string): void {
+    this.sessionSampler.useSession(sessionId);
   }
 
   /**
@@ -190,7 +191,9 @@ export class OpenTelemetryProvider {
    * @returns The log provider.
    */
   private getLogProvider(): LoggerProvider {
-    return getLogProvider(this.getResource(), this.getEndpointUrl(DataType.LOGS), this.config);
+    return getLogProvider(this.getResource(), this.getEndpointUrl(DataType.LOGS), this.config, () =>
+      this.sessionSampler.isSampled(),
+    );
   }
 
   /**
@@ -198,7 +201,12 @@ export class OpenTelemetryProvider {
    * @returns The resource.
    */
   private getResource(): Resource {
-    let resource: Resource = emptyResource();
+    // telemetry.sdk.* is OpenTelemetry's own version; telemetry.distro.* is this SDK's.
+    let resource: Resource = resourceFromAttributes({
+      [ATTR_RUM]: true,
+      'telemetry.distro.name': SDK_NAME,
+      'telemetry.distro.version': SDK_VERSION,
+    });
 
     if (this.config.service?.name) {
       resource = resource.merge(
@@ -247,10 +255,13 @@ export class OpenTelemetryProvider {
     }
     if (this.config.enable?.resourceLoad) {
       rumLogger.debug('Registering resource load instrumentation');
-      const networkConfig =
-        this.config.propagateTraceHeaderCorsUrls.length > 0
+      // Never trace the SDK's own exports: they are not app traffic and only cost bytes.
+      const networkConfig = {
+        ignoreUrls: [this.getEndpointUrl(DataType.TRACES), this.getEndpointUrl(DataType.LOGS)],
+        ...(this.config.propagateTraceHeaderCorsUrls.length > 0
           ? { propagateTraceHeaderCorsUrls: this.config.propagateTraceHeaderCorsUrls }
-          : {};
+          : {}),
+      };
 
       instrumentations.push(new FetchInstrumentation(networkConfig));
       instrumentations.push(new XMLHttpRequestInstrumentation(networkConfig));

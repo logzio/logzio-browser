@@ -39,6 +39,7 @@ describe('NavigationTracker Popstate Events', () => {
       oldUrl,
       newUrl: window.location.href,
       timestamp: testSetup.mockTimestamp,
+      type: expect.any(String),
     });
   });
 

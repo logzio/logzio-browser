@@ -39,3 +39,17 @@ export const createLocalStorageOnlyMock = () => ({
   ...jest.requireActual('@src/utils'),
   LocalStorageStore: createLocalStorageMock(),
 });
+
+/**
+ * LocalStorageStore.get implementation for a live stored session: the session id plus fresh
+ * activity/start timestamps (a stored id without timestamps is treated as expired).
+ */
+export const liveSessionStorage =
+  (sessionId: string | null) =>
+  (key: string): string | null => {
+    if (key === 'logzio-rum-session-id') return sessionId;
+    if (key === 'logzio-rum-last-activity' || key === 'logzio-rum-session-start') {
+      return sessionId ? String(Date.now()) : null;
+    }
+    return null;
+  };

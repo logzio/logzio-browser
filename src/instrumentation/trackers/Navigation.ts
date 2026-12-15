@@ -5,10 +5,14 @@ export enum NavigationEventType {
   ENDED = 'navigation_ended',
 }
 
+export type NavigationType = 'push' | 'replace' | 'pop';
+
 export interface NavigationEventData {
   oldUrl: string;
   newUrl: string;
   timestamp: number;
+  /** pushState, replaceState, or popstate (back/forward/go and hash links). */
+  type?: NavigationType;
 }
 
 export type NavigationEventHandler = (eventData: NavigationEventData) => void;
@@ -132,6 +136,12 @@ export class NavigationTracker {
               oldUrl: oldUrl,
               newUrl: newUrl,
               timestamp: Date.now(),
+              type:
+                method === DOM_EVENT.PUSH_STATE
+                  ? 'push'
+                  : method === DOM_EVENT.REPLACE_STATE
+                    ? 'replace'
+                    : 'pop',
             };
             this.notify(NavigationEventType.STARTED, eventData);
             this.notify(NavigationEventType.ENDED, eventData);
@@ -154,6 +164,7 @@ export class NavigationTracker {
         oldUrl: this.currentUrl,
         newUrl: newUrl,
         timestamp: Date.now(),
+        type: 'pop',
       };
 
       this.notify(NavigationEventType.STARTED, eventData);

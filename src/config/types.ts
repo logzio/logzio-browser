@@ -23,7 +23,7 @@ export interface RUMConfigOptions {
     resourceLoad?: boolean; // XHR, fetch, scripts, images
     errorTracking?: boolean; // stacktraces, errors from API
     frustrationDetection?: boolean; // rage clicks, dead clicks, heavy load
-    webVitals?: boolean; // FCP, LCP, TTFB, CLS, FID, TTI
+    webVitals?: boolean; // FCP, LCP, TTFB, CLS, INP
     viewEvents?: boolean; // view end event containing the duration to indicate the session state
     consoleLogs?: boolean; // console logs instrumentation flag
   };
@@ -36,6 +36,7 @@ export interface RUMConfigOptions {
   customAttributes?: Record<string, any>;
   propagateTraceHeaderCorsUrls?: (string | RegExp)[];
   samplingRate?: number;
+  maskUrlQuery?: boolean | string[]; // mask query-string values in stored URLs: all (true) or named params
   frustrationThresholds?: {
     rageClickCount?: number;
     rageClickIntervalMs?: number;

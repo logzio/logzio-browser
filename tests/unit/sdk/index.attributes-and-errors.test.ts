@@ -88,4 +88,57 @@ describe('LogzioRUM - attributes and errors', () => {
     // This test verifies that init handles internal errors gracefully
     expect(() => LogzioRUM.init({})).not.toThrow();
   });
+
+  describe('setUser / clearUser / setAttributes', () => {
+    const session = { identifyUser: jest.fn(), forgetUser: jest.fn() };
+    beforeEach(() => {
+      (LogzioRUM as any).instance = {};
+      (LogzioRUM as any).session = session;
+    });
+
+    it('setUser delegates id and name to the session', () => {
+      LogzioRUM.setUser({ id: 'u-42', name: 'Dana' });
+      expect(session.identifyUser).toHaveBeenCalledWith('u-42', 'Dana');
+    });
+
+    it('ignores a user without a string id', () => {
+      LogzioRUM.setUser({ id: '' });
+      LogzioRUM.setUser({ id: 42 as any });
+      expect(session.identifyUser).not.toHaveBeenCalled();
+      expect(rumLogger.warn).toHaveBeenCalledWith('setUser requires a non-empty string id.');
+    });
+
+    it('clearUser delegates to the session', () => {
+      LogzioRUM.clearUser();
+      expect(session.forgetUser).toHaveBeenCalled();
+    });
+
+    it('never throws into the app, e.g. when storage is blocked', () => {
+      session.identifyUser.mockImplementationOnce(() => {
+        throw new Error('SecurityError');
+      });
+      session.forgetUser.mockImplementationOnce(() => {
+        throw new Error('SecurityError');
+      });
+      expect(() => LogzioRUM.setUser({ id: 'u-1' })).not.toThrow();
+      expect(() => LogzioRUM.clearUser()).not.toThrow();
+      expect(rumLogger.error).toHaveBeenCalled();
+    });
+
+    it('warns and does nothing before init', () => {
+      (LogzioRUM as any).instance = null;
+      LogzioRUM.setUser({ id: 'u-1' });
+      expect(session.identifyUser).not.toHaveBeenCalled();
+    });
+
+    it('setAttributes keeps the user set by setUser', () => {
+      const cm = {
+        getCurrentCustomAttributes: jest.fn(() => ({ team: 'web', 'enduser.id': 'u-42' })),
+        setCustomAttributes: jest.fn(),
+      };
+      (LogzioContextManager.getInstance as jest.Mock).mockReturnValue(cm);
+      LogzioRUM.setAttributes({ theme: 'dark', 'enduser.id': 'spoofed' });
+      expect(cm.setCustomAttributes).toHaveBeenCalledWith({ theme: 'dark', 'enduser.id': 'u-42' });
+    });
+  });
 });

@@ -12,6 +12,9 @@ import {
   FrustrationDetectionProcessor,
   SessionContextSpanProcessor,
   RequestPathSpanProcessor,
+  ActionRequestSpanProcessor,
+  DropUserAgentSpanProcessor,
+  MaskUrlQuerySpanProcessor,
 } from '../processors';
 
 import { getAuthorizationHeader } from '../../utils/helpers';
@@ -40,7 +43,10 @@ function getSpanProcessors(endpoint: string, config: RUMConfig): SpanProcessor[]
   return [
     new RequestPathSpanProcessor(),
     new SessionContextSpanProcessor(),
+    new ActionRequestSpanProcessor(),
+    new DropUserAgentSpanProcessor(),
     ...(config.enable?.frustrationDetection ? [new FrustrationDetectionProcessor(config)] : []),
+    ...(config.maskUrlQuery ? [new MaskUrlQuerySpanProcessor(config.maskUrlQuery)] : []),
     new BatchSpanProcessor(getTraceExporter(endpoint, config), {
       maxExportBatchSize: MAX_BULK_SIZE,
       scheduledDelayMillis: MAX_SPAN_WAIT_MS,

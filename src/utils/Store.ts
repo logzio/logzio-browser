@@ -11,7 +11,12 @@ export class LocalStorageStore {
    * @returns The value of the item with the given key.
    */
   public static get(key: string): string | null {
-    return localStorage.getItem(key);
+    try {
+      return localStorage.getItem(key);
+    } catch (e) {
+      rumLogger.debug(`localStorage unavailable reading "${key}":`, e);
+      return null;
+    }
   }
 
   /**
@@ -32,6 +37,10 @@ export class LocalStorageStore {
    * @param key - The key of the item to remove.
    */
   public static remove(key: string): void {
-    localStorage.removeItem(key);
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {
+      rumLogger.debug(`localStorage unavailable removing "${key}":`, e);
+    }
   }
 }

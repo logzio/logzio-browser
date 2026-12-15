@@ -44,11 +44,14 @@ export function getAuthorizationHeader(token: string): string {
 }
 
 /**
- * Helper function to set an attribute only if the value is defined.
- * Converts values to strings for Prometheus compatibility.
+ * Short non-reversible hash (FNV-1a, 32 bit) used to recognise a value without storing it.
+ * Not for security: only to tell "same user" from "different user".
  */
-export function setIfDefined(obj: Record<string, any>, key: string, value: any): void {
-  if (value !== undefined && value !== null) {
-    obj[key] = String(value);
+export function hashId(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
   }
+  return hash.toString(16);
 }

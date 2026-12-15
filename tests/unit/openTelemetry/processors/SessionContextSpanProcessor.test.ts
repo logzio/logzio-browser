@@ -12,6 +12,7 @@ jest.mock('@src/context/LogzioContextManager', () => ({
     getSessionId: jest.fn(),
     getViewId: jest.fn(),
     getCustomAttributes: jest.fn(),
+    getCurrentCustomAttributes: jest.fn(() => ({})),
   },
 }));
 
@@ -52,6 +53,31 @@ describe('SessionContextSpanProcessor', () => {
   });
 
   describe('onStart', () => {
+    it('should give page-load spans (started before the first view) the current view id', () => {
+      mockSessionManager.getActiveViewAt.mockReturnValue(null);
+      mockSessionManager.getActiveView.mockReturnValue({
+        id: 'first-view',
+        url: 'http://test.com',
+        startedAt: Date.now(),
+      });
+      const span = createMockSpan({ attributes: {} });
+
+      processor.onStart(span, {} as any);
+
+      expect(span.setAttribute).toHaveBeenCalledWith(ATTR_VIEW_ID, 'first-view');
+    });
+
+    it('should fall back to current custom attributes when the parent context has none (document-load spans)', () => {
+      const span = createMockSpan({ attributes: {} });
+      const ownContext = { own: true } as any;
+      mockContextManager.getCustomAttributes.mockReturnValue(undefined);
+      mockContextManager.getCurrentCustomAttributes.mockReturnValue({ 'enduser.id': 'u-42' });
+
+      processor.onStart(span, ownContext);
+
+      expect(span.setAttribute).toHaveBeenCalledWith('enduser.id', 'u-42');
+    });
+
     it('should add session and view IDs when missing', () => {
       const span = createMockSpan({ attributes: {} });
 
@@ -111,6 +137,7 @@ describe('SessionContextSpanProcessor', () => {
             });
           } else {
             mockSessionManager.getActiveViewAt.mockReturnValue(null);
+            mockSessionManager.getActiveView.mockReturnValue(null);
           }
           mockContextManager.getCustomAttributes.mockReturnValue({});
 

@@ -42,6 +42,7 @@ describe('NavigationTracker History API', () => {
           oldUrl,
           newUrl: window.location.href,
           timestamp: testSetup.mockTimestamp,
+          type: expect.any(String),
         });
       } else {
         expect(handler).not.toHaveBeenCalled();

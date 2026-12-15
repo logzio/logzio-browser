@@ -70,7 +70,7 @@ describe('OpenTelemetryProvider Instrumentation Registration', () => {
   });
 
   describe('resource load', () => {
-    it('should register resource load instrumentations with empty config when no CORS URLs', () => {
+    it('should ignore the SDK own export URLs when no CORS URLs', () => {
       const config = createConfig({
         enable: { resourceLoad: true },
         propagateTraceHeaderCorsUrls: [],
@@ -78,15 +78,14 @@ describe('OpenTelemetryProvider Instrumentation Registration', () => {
       const provider = createProviderInstance(config);
       provider.registerInstrumentations();
 
-      expect(MockFetchInstrumentation).toHaveBeenCalledWith({});
-      expect(MockXMLHttpRequestInstrumentation).toHaveBeenCalledWith({});
-
-      expect(mockRegisterInstrumentations).toHaveBeenCalledWith({
-        instrumentations: expect.arrayContaining([
-          expect.objectContaining({ type: 'Fetch', config: {} }),
-          expect.objectContaining({ type: 'XHR', config: {} }),
-        ]),
-      });
+      const expectedConfig = {
+        ignoreUrls: [
+          'https://whatever/third/party/logzio/endpoint/traces',
+          'https://whatever/third/party/logzio/endpoint/logs',
+        ],
+      };
+      expect(MockFetchInstrumentation).toHaveBeenCalledWith(expectedConfig);
+      expect(MockXMLHttpRequestInstrumentation).toHaveBeenCalledWith(expectedConfig);
     });
 
     it('should register resource load instrumentations with CORS URLs when provided', () => {
@@ -98,7 +97,10 @@ describe('OpenTelemetryProvider Instrumentation Registration', () => {
       const provider = createProviderInstance(config);
       provider.registerInstrumentations();
 
-      const expectedConfig = { propagateTraceHeaderCorsUrls: corsUrls };
+      const expectedConfig = {
+        ignoreUrls: expect.any(Array),
+        propagateTraceHeaderCorsUrls: corsUrls,
+      };
       expect(MockFetchInstrumentation).toHaveBeenCalledWith(expectedConfig);
       expect(MockXMLHttpRequestInstrumentation).toHaveBeenCalledWith(expectedConfig);
 

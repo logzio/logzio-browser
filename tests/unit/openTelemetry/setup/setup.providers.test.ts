@@ -12,14 +12,14 @@ describe('OpenTelemetryProvider Construction', () => {
   });
 
   describe('provider creation', () => {
-    it('should create only trace provider when only traces token provided', () => {
+    it('should create trace and log providers when only traces token provided', () => {
       const config = createConfig({
         tokens: { traces: 'trace-token' },
       });
       createProviderInstance(config);
 
       expect(mockGetTraceProvider).toHaveBeenCalledTimes(1);
-      expect(mockGetLogProvider).not.toHaveBeenCalled();
+      expect(mockGetLogProvider).toHaveBeenCalledTimes(1);
     });
 
     it('should create trace and log providers when both tokens provided', () => {
@@ -50,6 +50,7 @@ describe('OpenTelemetryProvider Construction', () => {
         expect.anything(),
         'https://whatever/third/party/logzio/endpoint/logs',
         config,
+        expect.any(Function),
       );
     });
   });
